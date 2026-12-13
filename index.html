@@ -99,8 +99,12 @@ input:not([type=range]):not([type=checkbox]),select,textarea{border-radius:11px!
 .marker.moving{opacity:.65}
 .marker-percent,.marker-number{position:relative;z-index:1;pointer-events:none}
 .marker:focus-visible::before{outline:3px solid #79d2ff;outline-offset:4px}
-</style></head><body><main><div class="top"><h1>Shagbark Lights <span class="version-number">v5.2.4</span></h1><span class="tag">● Cloud bridge</span></div><div class="muted">12 Govee H601A · Single floor plan</div><div class="floor" id="floor"><img src="floorplan-blueprint.png" alt="Living room and kitchen floor plan with twelve light positions" id="plan"></div><div class="live-legend small"><span><i class="live-dot on"></i>On</span><span><i class="live-dot off"></i>Off</span><span><i class="live-dot"></i>Unknown</span><button type="button" id="refreshState" onclick="refreshStates(true)">Refresh status</button><span id="stateStatus" aria-live="polite">Status not checked</span></div><div class="row"><span class="small">Kitchen 1–6 · Living room 7–12</span></div><div class="actions"><button onclick="selectGroup(0,6)">Kitchen (6)</button><button onclick="selectGroup(6,12)">Living room (6)</button><button onclick="selectGroup(0,12)">All 12</button><button onclick="selected.clear();draw();syncMarkerChoice()">Clear</button><button id="sweepBtn" onclick="toggleSweep()">Sweep select: Off</button></div><div class="panel"><div class="row"><strong id="status">Select a light</strong><strong id="brightnessLabel">80%</strong></div><p class="small">Tap multiple circles to select them. Enable Sweep select to drag across lights with a finger or mouse. Room buttons select all six fixtures.</p><div class="power-actions"><button class="power-on" onclick="applyCommand('powerSwitch',1)">⏻ Power ON</button><button class="power-off" onclick="applyCommand('powerSwitch',0)">⏻ Power OFF</button></div><button type="button" class="night-shortcut" onclick="activateNightLight()" aria-label="Activate Night Light scene">☾ &nbsp; Night Light &nbsp; ✦</button><details class="color-menu"><summary>🎨 Color &amp; Brightness</summary><div class="palette" id="palette"></div><div class="actions"><button onclick="sendColor()">Apply selected color</button></div><label for="brightness" class="slider-caption">Brightness <output id="brightnessValue" for="brightness">80%</output></label><input id="brightness" type="range" min="1" max="100" value="80" oninput="brightness=+this.value;draw()"><div class="actions"><button onclick="sendBrightness()">Apply brightness</button></div><label for="kelvin" class="slider-caption">White temperature <output id="kelvinValue" for="kelvin">3000 K</output></label><input type="range" id="kelvin" min="2000" max="9000" step="100" value="3000" oninput="updateKelvinValue()"><div class="actions"><button onclick="applyCommand('colorTemperatureK',+document.getElementById('kelvin').value)">Apply white temperature</button></div></details></div><details class="panel collapsible-panel" id="customScenes"><summary>✦ Custom Scenes</summary><p class="small">Save the colors, brightness, power and white temperature for all 12 markers. Recall sends saved settings to paired physical fixtures using the selected delivery mode. Use Refresh status to read physical power and brightness changes made in Govee Home.</p><div class="actions"><input id="sceneName" maxlength="45" placeholder="Scene name (e.g. Movie Night)" style="flex:1;min-width:150px;background:#111b2a;border:1px solid #66758d;border-radius:8px;color:white;padding:10px"><button onclick="saveNamedScene()">Save scene</button></div><div class="scene-list" id="sceneList"></div><p class="small" id="sceneStatus">Scenes sync automatically when signed in. Offline edits stay on this device until reconnect.</p></details><details class="cloud-panel" id="cloudPanel"><summary>☁ Household Sync</summary><div id="cloudLogin"><label for="householdPassword">Household password</label><input id="householdPassword" type="password" autocomplete="current-password" placeholder="Enter household password"><button id="cloudSignIn" type="button">Sign in</button></div><div id="cloudSignedIn" class="cloud-hidden"><p class="small">Signed in on this device. Your existing browser configuration stays intact until you choose to sync.</p><button id="cloudUpload" type="button">Upload this device's configuration</button><button id="cloudDownload" type="button">Load shared configuration</button><button id="cloudSignOut" type="button">Sign out</button></div><div class="small" id="cloudMessage" role="status">Sign in to connect this device to household settings.</div></details><details class="panel config-container" id="configuration"><summary>⚙ Configuration</summary><details class="panel connection" id="connection"><summary>Cloud connection & device pairing</summary><p class="small">Household sign-in authorizes light controls and live status. The legacy access token is optional for older setups. Never enter your Govee API key here.</p><label>Cloudflare Worker URL</label><input id="workerUrl" placeholder="https://your-worker.workers.dev" autocomplete="off"><label>Luma access token (not Govee API key)</label><input id="accessToken" type="password" placeholder="LUMA_ACCESS_TOKEN" autocomplete="off"><div class="actions"><button onclick="connect()">Connect / Refresh devices</button><button onclick="disconnect()">Forget access token</button></div><p id="connStatus" class="small">Not connected</p><label>Selected floor-plan marker</label><select id="markerChoice" onchange="chooseMarker()"></select><label>Physical Govee fixture</label><select id="deviceChoice"></select><div class="actions"><button onclick="blink()">Test blink (off/on)</button><button onclick="pair()">Save pairing</button><button onclick="unpair()">Unpair marker</button></div><p class="small" id="pairStatus">No fixture selected</p></details><details class="panel connection"><summary>Transfer configuration between devices</summary><p class="small">Export on your computer, then import on your iPhone. Includes all 12 light pairings and marker positions. Does not include either API key or access token.</p><div class="actions"><button type="button" onclick="exportLumaConfig()">Export configuration</button><button type="button" onclick="document.getElementById('configFile').click()">Import configuration</button></div><input id="configFile" type="file" accept=".json,application/json" style="display:none" onchange="importLumaConfig(event)"><p id="configStatus" class="small">Import replaces this browser's existing pairings and marker positions.</p></details><div class="panel"><strong>Command delivery</strong><p class="small">Try batches of three for faster room controls. Switch to Sequential if Govee reports rate limits or fixtures miss commands.</p><label for="deliveryMode">Delivery mode</label><select id="deliveryMode" onchange="setDeliveryMode(this.value)" style="width:100%;padding:10px;background:#111b2a;color:white;border:1px solid #66758d;border-radius:8px"><option value="batch">Parallel batches of 3 (experimental)</option><option value="sequential">Sequential (reliable fallback)</option></select><p id="batchStatus" class="small">Commands are sent in groups of up to three fixtures.</p></div></details><details class="color-menu" id="sunrisePanel"><summary>☀ Sunrise Auto-Off</summary><p class="small">Turn off only Night Light scene fixtures 15 minutes after Glen Ellyn sunrise. Runs in Cloudflare, even with this page closed.</p><label class="small"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"> Enable daily sunrise shutoff</label><p class="small" id="sunriseStatus">Sign in to load automation status.</p><button type="button" onclick="loadSunriseStatus()">Refresh automation status</button></details><p class="small">Live control requires household sign-in (or legacy access token) and individual marker pairing. Changes are previewed locally when disconnected.</p></main><script>
-const defaults=[[46,41],[192,54],[99,63],[24,83],[69,102],[190,117],[110,156],[27,173],[185,178],[111,212],[27,241],[185,239]].map(([x,y])=>[x/249*100,y/308*100]);let positions;try{positions=JSON.parse(localStorage.getItem('luma-positions-v2'))||defaults.map(a=>[...a]);if(positions.length!==12)throw 0}catch{positions=defaults.map(a=>[...a])}const selected=new Set(),lights=Array.from({length:12},()=>({color:'#ffbc72',brightness:80,power:0,kelvin:3000,mode:'color'}));let brightness=80,editing=false,sweeping=false,sweepActive=false,busy=false;const liveStates=Array(12).fill(null),liveBrightness=Array(12).fill(undefined);let statusLoading=false,lastStateRefresh=0;const palette=['#ffffff','#ffbc72','#ff0000','#ff66a8','#a855f7','#4263ff','#20c6f4','#008000','#355E3B','#ffe348'];function selectGroup(a,b){selected.clear();for(let i=a;i<b;i++)selected.add(i);draw();syncMarkerChoice()}function toggleEdit(){editing=!editing;if(editing&&sweeping)toggleSweep();document.getElementById('floor').classList.toggle('move',editing);document.getElementById('moveMarkersBtn').textContent='Reposition markers: '+(editing?'On':'Off');draw()}function toggleSweep(){sweeping=!sweeping;if(sweeping&&editing)toggleEdit();document.getElementById('sweepBtn').textContent='Sweep select: '+(sweeping?'On':'Off');draw()}// v5.1.4: stable, accessible light markers. Never destroy an active pointer target during a refresh.
+#commandFeedback:not(:empty){margin:10px 0 4px;text-align:center;color:#b9eddb;font-size:14px;font-variant-numeric:tabular-nums}
+#commandFeedback.warn:not(:empty){color:#ffca96}
+#latencyDetails{font-family:ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6}
+#bridgeStatus,#actionTiming{line-height:1.5}
+</style></head><body><main><div class="top"><h1>Shagbark Lights <span class="version-number">v5.3.0</span></h1><span class="tag">● Cloud bridge</span></div><div class="muted">12 Govee H601A · Single floor plan</div><div class="floor" id="floor"><img src="floorplan-blueprint.png" alt="Living room and kitchen floor plan with twelve light positions" id="plan"></div><div class="live-legend small"><span><i class="live-dot on"></i>On</span><span><i class="live-dot off"></i>Off</span><span><i class="live-dot"></i>Unknown</span><button type="button" id="refreshState" onclick="refreshStates(true)">Refresh status</button><span id="stateStatus" aria-live="polite">Status not checked</span></div><div class="row"><span class="small">Kitchen 1–6 · Living room 7–12</span></div><div class="actions"><button onclick="selectGroup(0,6)">Kitchen (6)</button><button onclick="selectGroup(6,12)">Living room (6)</button><button onclick="selectGroup(0,12)">All 12</button><button onclick="selected.clear();draw();syncMarkerChoice()">Clear</button><button id="sweepBtn" onclick="toggleSweep()">Sweep select: Off</button></div><div class="panel"><div class="row"><strong id="status">Select a light</strong><strong id="brightnessLabel">80%</strong></div><p class="small">Tap multiple circles to select them. Enable Sweep select to drag across lights with a finger or mouse. Room buttons select all six fixtures.</p><div class="power-actions"><button class="power-on" onclick="applyCommand('powerSwitch',1)">⏻ Power ON</button><button class="power-off" onclick="applyCommand('powerSwitch',0)">⏻ Power OFF</button></div><div id="commandFeedback" class="small" role="status" aria-live="polite"></div><button type="button" class="night-shortcut" onclick="activateNightLight()" aria-label="Activate Night Light scene">☾ &nbsp; Night Light &nbsp; ✦</button><details class="color-menu"><summary>🎨 Color &amp; Brightness</summary><div class="palette" id="palette"></div><div class="actions"><button onclick="sendColor()">Apply selected color</button></div><label for="brightness" class="slider-caption">Brightness <output id="brightnessValue" for="brightness">80%</output></label><input id="brightness" type="range" min="1" max="100" value="80" oninput="sliderDirty=true;brightness=+this.value;draw()"><div class="actions"><button onclick="sendBrightness()">Apply brightness</button></div><label for="kelvin" class="slider-caption">White temperature <output id="kelvinValue" for="kelvin">3000 K</output></label><input type="range" id="kelvin" min="2000" max="9000" step="100" value="3000" oninput="updateKelvinValue()"><div class="actions"><button onclick="applyCommand('colorTemperatureK',+document.getElementById('kelvin').value)">Apply white temperature</button></div></details></div><details class="panel collapsible-panel" id="customScenes"><summary>✦ Custom Scenes</summary><p class="small">Save the colors, brightness, power and white temperature for all 12 markers. Recall sends saved settings to paired physical fixtures using the selected delivery mode. Use Refresh status to read physical power and brightness changes made in Govee Home.</p><div class="actions"><input id="sceneName" maxlength="45" placeholder="Scene name (e.g. Movie Night)" style="flex:1;min-width:150px;background:#111b2a;border:1px solid #66758d;border-radius:8px;color:white;padding:10px"><button onclick="saveNamedScene()">Save scene</button></div><div class="scene-list" id="sceneList"></div><p class="small" id="sceneStatus">Scenes sync automatically when signed in. Offline edits stay on this device until reconnect.</p></details><details class="cloud-panel" id="cloudPanel"><summary>☁ Household Sync</summary><div id="cloudLogin"><label for="householdPassword">Household password</label><input id="householdPassword" type="password" autocomplete="current-password" placeholder="Enter household password"><button id="cloudSignIn" type="button">Sign in</button></div><div id="cloudSignedIn" class="cloud-hidden"><p class="small">Signed in on this device. Your existing browser configuration stays intact until you choose to sync.</p><button id="cloudUpload" type="button">Upload this device's configuration</button><button id="cloudDownload" type="button">Load shared configuration</button><button id="cloudSignOut" type="button">Sign out</button></div><div class="small" id="cloudMessage" role="status">Sign in to connect this device to household settings.</div></details><details class="panel config-container" id="configuration"><summary>⚙ Configuration</summary><details class="panel connection" id="connection"><summary>Cloud connection & device pairing</summary><p class="small">Household sign-in authorizes light controls and live status. The legacy access token is optional for older setups. Never enter your Govee API key here.</p><label>Cloudflare Worker URL</label><input id="workerUrl" placeholder="https://your-worker.workers.dev" autocomplete="off"><label>Luma access token (not Govee API key)</label><input id="accessToken" type="password" placeholder="LUMA_ACCESS_TOKEN" autocomplete="off"><div class="actions"><button onclick="connect()">Connect / Refresh devices</button><button onclick="disconnect()">Forget access token</button></div><p id="connStatus" class="small">Not connected</p><label>Selected floor-plan marker</label><select id="markerChoice" onchange="chooseMarker()"></select><label>Physical Govee fixture</label><select id="deviceChoice"></select><div class="actions"><button onclick="blink()">Test blink (off/on)</button><button onclick="pair()">Save pairing</button><button onclick="unpair()">Unpair marker</button></div><p class="small" id="pairStatus">No fixture selected</p></details><details class="panel connection"><summary>Transfer configuration between devices</summary><p class="small">Export on your computer, then import on your iPhone. Includes all 12 light pairings and marker positions. Does not include either API key or access token.</p><div class="actions"><button type="button" onclick="exportLumaConfig()">Export configuration</button><button type="button" onclick="document.getElementById('configFile').click()">Import configuration</button></div><input id="configFile" type="file" accept=".json,application/json" style="display:none" onchange="importLumaConfig(event)"><p id="configStatus" class="small">Import replaces this browser's existing pairings and marker positions.</p></details><div class="panel"><strong>Command delivery</strong><p class="small">Parallel starts the next light as soon as one finishes. Sequential sends one at a time.</p><label for="deliveryMode">Delivery mode</label><select id="deliveryMode" onchange="setDeliveryMode(this.value)" style="width:100%;padding:10px;background:#111b2a;color:white;border:1px solid #66758d;border-radius:8px"><option value="batch">Parallel (automatic)</option><option value="sequential">Sequential (reliable fallback)</option></select><p id="batchStatus" class="small">Ready</p><p class="small" id="bridgeStatus">Checking bridge capabilities…</p><details><summary>Response times</summary><p class="small">After a power command, the app waits about 1.8 seconds and checks the reported state. These times include network delays. They cannot tell you exactly when a bulb changed. Recent timings stay on this page.</p><p id="actionTiming" class="small"></p><pre id="latencyDetails">No requests yet.</pre></details></div></details><details class="color-menu" id="sunrisePanel"><summary>☀ Sunrise Auto-Off</summary><p class="small">Turn off only Night Light scene fixtures 15 minutes after Glen Ellyn sunrise. Runs in Cloudflare, even with this page closed.</p><label class="small"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"> Enable daily sunrise shutoff</label><p class="small" id="sunriseStatus">Sign in to load automation status.</p><button type="button" onclick="loadSunriseStatus()">Refresh automation status</button></details><p class="small">Live control requires household sign-in (or legacy access token) and individual marker pairing. Changes are previewed locally when disconnected.</p></main><script>
+const defaults=[[46,41],[192,54],[99,63],[24,83],[69,102],[190,117],[110,156],[27,173],[185,178],[111,212],[27,241],[185,239]].map(([x,y])=>[x/249*100,y/308*100]);let positions;try{positions=JSON.parse(localStorage.getItem('luma-positions-v2'))||defaults.map(a=>[...a]);if(positions.length!==12)throw 0}catch{positions=defaults.map(a=>[...a])}const selected=new Set(),lights=Array.from({length:12},()=>({color:'#ffbc72',brightness:80,power:0,kelvin:3000,mode:'color'}));let brightness=80,editing=false,sweeping=false,sweepActive=false,busy=false;const liveStates=Array(12).fill(null),liveBrightness=Array(12).fill(undefined);let statusLoading=false;const palette=['#ffffff','#ffbc72','#ff0000','#ff66a8','#a855f7','#4263ff','#20c6f4','#008000','#355E3B','#ffe348'];function selectGroup(a,b){selected.clear();for(let i=a;i<b;i++)selected.add(i);draw();syncMarkerChoice()}function toggleEdit(){editing=!editing;if(editing&&sweeping)toggleSweep();document.getElementById('floor').classList.toggle('move',editing);document.getElementById('moveMarkersBtn').textContent='Reposition markers: '+(editing?'On':'Off');draw()}function toggleSweep(){sweeping=!sweeping;if(sweeping&&editing)toggleEdit();document.getElementById('sweepBtn').textContent='Sweep select: '+(sweeping?'On':'Off');draw()}// v5.1.4: stable, accessible light markers. Never destroy an active pointer target during a refresh.
 function toggleMarkerSelection(i){
   if(sweeping||editing)return;
   if(selected.has(i))selected.delete(i);else selected.add(i);
@@ -178,53 +182,235 @@ $('workerUrl').value=localStorage.getItem(bridgeUrlKey)||'https://luma-govee-bri
 $('accessToken').value=localStorage.getItem(tokenKey)||'';
 function report(msg,error=false){$('connStatus').textContent=msg;$('connStatus').className='small '+(error?'warn':'ok')}
 function base(){const raw=$('workerUrl').value.trim().replace(/\/$/,'');const u=new URL(raw);if(u.protocol!=='https:')throw Error('Worker URL must use HTTPS');return u.origin}
-async function api(path,body){const url=base()+path;const token=cloudToken()||$('accessToken').value.trim();if(!token)throw Error('Sign in to Household sync or enter your Luma access token');const res=await fetch(url,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await res.json().catch(()=>({error:'Non-JSON response'}));if(!res.ok||data.error)throw Error(data.error||'HTTP '+res.status);return data}
-async function connect(){try{report('Connecting…');const r=await api('/devices');devices=r.devices||[];localStorage.setItem(bridgeUrlKey,base());localStorage.setItem(tokenKey,$('accessToken').value.trim());fillDevices();report('Connected — '+devices.length+' H601A fixtures found');draw()}catch(e){report(e.message,true)}}
-function disconnect(){localStorage.removeItem(tokenKey);$('accessToken').value='';devices=[];liveStates.fill(null);fillDevices();draw();report('Access token forgotten from this browser')}
+// Local diagnostics only. A successful HTTP reply is not a measurement of bulb actuation.
+let fastOrigin='', revision=0, statusTimer=null, statusPending=false, sliderDirty=false;
+const recentCalls=[];
+let pendingPowerCheck=null;
+function compareReportedPower(states){
+  const check=pendingPowerCheck;
+  if(!check||check.stamp!==revision)return;
+  pendingPowerCheck=null;
+  const missing=[];
+  for(const job of check.jobs){
+    const state=states[job.device];
+    if(state?.online!==true||state.power!==Boolean(job.value))missing.push(job.marker+1);
+  }
+  const n=check.jobs.length;
+  const text=(n-missing.length)+'/'+n+' reported '+(check.jobs[0].value?'ON':'OFF')+' at '+elapsedText(Date.now()-check.start)+
+    (missing.length?' · Check '+missing.join(', '):'');
+  $('actionTiming').textContent+=' · '+text;
+  commandFeedback($('commandFeedback').textContent+' · '+text,check.warn||!!missing.length);
+}
+const elapsedText=ms=>ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(2)+' s';
+function commandFeedback(msg,warning=false){
+  const el=$('commandFeedback');
+  el.textContent=msg;
+  el.className='small '+(warning?'warn':'');
+}
+function deliveryWidth(){
+  if(deliveryMode==='sequential')return 1;
+  return fastOrigin&&fastOrigin===base()?6:3;
+}
+function deliveryDescription(){
+  return deliveryMode==='sequential'?'Sequential delivery':'Parallel delivery · up to '+deliveryWidth()+' lights';
+}
+function noteRequest(path,ms,result,error){
+  if(!['/devices','/control','/status'].includes(path))return;
+  if(result&&typeof result==='object'&&!error&&path!=='/control'){
+    const prior=deliveryDescription();
+    fastOrigin=result.fastControl===true?base():'';
+    if($('batchStatus').textContent===prior)$('batchStatus').textContent=deliveryDescription();
+    $('bridgeStatus').textContent=fastOrigin?'Optimized bridge · up to 6 parallel lights':'Standard bridge · up to 3 parallel lights';
+  }
+  const t=result?.timings;
+  const stats=[['list',t?.inventoryMs],['auth',t?.authMs],['control',t?.controlMs],['state',t?.stateMs],['bridge',t?.totalMs]]
+     .filter(([,v])=>Number.isFinite(v)).map(([k,v])=>k+' '+elapsedText(v));
+  const source=['memory','shared','fresh','direct'].includes(t?.inventorySource)?' ('+t.inventorySource+')':'';
+  if(Number.isFinite(t?.inventoryMs))stats[0]+=source;
+  const item={time:new Date().toLocaleTimeString(),path,ms,error,stats};
+  recentCalls.unshift(item);
+  if(recentCalls.length>16)recentCalls.pop();
+  $('latencyDetails').textContent=recentCalls.map(r=>r.time+'  '+r.path.slice(1)+' '+elapsedText(r.ms)+(r.error?'  '+r.error:'')+(r.stats.length?'\n'+r.stats.join(' · '):'')).join('\n');
+}
+async function fetchJSON(url,options,timeoutMs,path){
+  const timerStart=Date.now(),controller=new AbortController();
+  let data,issue='';
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetch(url,{...options,signal:controller.signal});
+    data=await response.json();
+    if(!response.ok||!data||data.error){
+      const limited=['/devices','/status','/control'].includes(path)&&(response.status===429||/\b429\b/.test(data?.error||''));
+      issue=limited?'429':response.status===504?'timeout':'HTTP '+response.status;
+      const failure=new Error(limited?'Govee rate limit. Wait before trying again.':data?.error||'HTTP '+response.status);
+      failure.rateLimited=limited;
+      throw failure;
+    }
+    return data;
+  }catch(e){
+    if(controller.signal.aborted||e.name==='AbortError'){
+      issue='timeout';
+      throw Error(path==='/control'?'No confirmation. Check the light before sending again.':'Request timed out');
+    }
+    if(!issue)issue='request failed';
+    throw e;
+  }finally{
+    clearTimeout(timer);
+    noteRequest(path,Date.now()-timerStart,data,issue);
+  }
+}
+async function api(path,body){
+  const token=cloudToken()||$('accessToken').value.trim();
+  if(!token)throw Error('Sign in to Household Sync first');
+  const options={method:body?'POST':'GET',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined};
+  return fetchJSON(base()+path,options,path==='/status'?20000:15000,path);
+}
+async function connect(){
+  try{
+    report('Connecting…');
+    const r=await api('/devices');
+    devices=r.devices||[];
+    localStorage.setItem(bridgeUrlKey,base());
+    localStorage.setItem(tokenKey,$('accessToken').value.trim());
+    fillDevices();
+    report('Connected · '+devices.length+' H601A fixtures found');
+    draw();
+  }catch(e){report(e.message,true)}
+  finally{if(Object.keys(pairings).length)scheduleRefresh(0)}
+}
+function disconnect(){resetLiveStatus();fastOrigin='';localStorage.removeItem(tokenKey);$('accessToken').value='';devices=[];liveStates.fill(null);fillDevices();draw();report('Access token forgotten from this browser')}
 function fillDevices(){const old=$('deviceChoice').value;$('deviceChoice').replaceChildren();for(const d of devices){const opt=document.createElement('option');opt.value=d.device;opt.textContent=d.deviceName+' · '+d.device.slice(-6);$('deviceChoice').append(opt)}if(devices.some(d=>d.device===old))$('deviceChoice').value=old;syncMarkerChoice()}
 function syncMarkerChoice(){const i=selected.size===1?[...selected][0]:+$('markerChoice').value||0;$('markerChoice').value=i;const device=pairings[i];if(device&&devices.some(d=>d.device===device))$('deviceChoice').value=device;$('pairStatus').textContent='Marker '+(i+1)+': '+(devices.find(d=>d.device===device)?.deviceName|| (device?'paired (connect to identify)':'not paired'))}
 function chooseMarker(){const i=+$('markerChoice').value;selected.clear();selected.add(i);syncMarkerChoice();draw()}
-function pair(){if(!devices.length)return report('Connect to the Worker first',true);const i=+$('markerChoice').value;const id=$('deviceChoice').value;if(!id)return report('Choose a physical fixture',true);const other=Object.keys(pairings).find(k=>+k!==i&&pairings[k]===id);if(other!==undefined)return report('This device is already paired with marker '+(+other+1),true);pairings[i]=id;localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw();report('Paired marker '+(i+1))}
-function unpair(){liveStates[+$('markerChoice').value]=null;delete pairings[+$('markerChoice').value];localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw()}
-async function blink(){const id=$('deviceChoice').value;if(!id)return report('Select a fixture first',true);try{report('Testing fixture (off then on)…');await api('/control',{device:id,instance:'powerSwitch',value:0});await new Promise(r=>setTimeout(r,800));await api('/control',{device:id,instance:'powerSwitch',value:1});report('Blink test sent — confirm physical fixture')}catch(e){report('Blink failed: '+e.message,true)}}
+function pair(){if(busy)return report('Wait for the current command.',true);if(!devices.length)return report('Connect to the Worker first',true);const i=+$('markerChoice').value;const id=$('deviceChoice').value;if(!id)return report('Choose a physical fixture',true);const other=Object.keys(pairings).find(k=>+k!==i&&pairings[k]===id);if(other!==undefined)return report('This device is already paired with marker '+(+other+1),true);pairings[i]=id;resetLiveStatus();localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw();report('Paired marker '+(i+1))}
+function unpair(){if(busy)return report('Wait for the current command.',true);resetLiveStatus();liveStates[+$('markerChoice').value]=null;delete pairings[+$('markerChoice').value];localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw()}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const deliveryKey='luma-delivery-v4';
 let deliveryMode=localStorage.getItem(deliveryKey)==='sequential'?'sequential':'batch';
-function setDeliveryMode(mode){deliveryMode=mode==='sequential'?'sequential':'batch';localStorage.setItem(deliveryKey,deliveryMode);$('batchStatus').textContent=deliveryMode==='batch'?'Batches of 3 enabled (experimental)':'Sequential fallback enabled';}
-$('deliveryMode').value=deliveryMode;setDeliveryMode(deliveryMode);
-// Never send simultaneous commands to the SAME device. A batch operates on different fixtures.
-async function runFixtureJobs(jobs,onSuccess,onProgress){
-  const width=deliveryMode==='batch'?3:1;
-  const failures=[];let done=0;
-  for(let offset=0;offset<jobs.length;offset+=width){
-    const group=jobs.slice(offset,offset+width);
-    const results=await Promise.allSettled(group.map(async job=>{
-      await job.run();return job;
-    }));
-    results.forEach((r,k)=>{if(r.status==='fulfilled'){done++;if(onSuccess)onSuccess(group[k]);}else failures.push({marker:group[k].marker,error:r.reason?.message||String(r.reason)});});
-    if(onProgress)onProgress(done,failures);
-    if(offset+width<jobs.length)await pause(deliveryMode==='batch'?350:450);
+function setDeliveryMode(mode){
+  deliveryMode=mode==='sequential'?'sequential':'batch';
+  localStorage.setItem(deliveryKey,deliveryMode);
+  $('deliveryMode').value=deliveryMode;
+  $('batchStatus').textContent=deliveryDescription();
+}
+setDeliveryMode(deliveryMode);
+
+// Keep per-device ordering. Reserve slots at dispatch, so idle time counts toward the limits.
+const accountStarts=[],deviceStarts=new Map();
+let limitedUntil=0,trackingWarning=false;
+async function sendControl(device,instance,value){
+  let starts=deviceStarts.get(device);
+  if(!starts){starts=[];deviceStarts.set(device,starts)}
+  for(;;){
+    const now=Date.now();
+    if(now<limitedUntil)throw Error('Govee rate limit. Wait before trying again.');
+    for(const q of [starts,accountStarts])while(q.length&&(q[0]<=now-1000||q[0]>now))q.shift();
+    const wait=Math.max(0,accountStarts.length>=12?accountStarts[0]+1000-now:0,
+      starts.length>=2?starts[0]+1000-now:0,starts.length?starts[starts.length-1]+250-now:0);
+    if(wait){await pause(wait);continue}
+    starts.push(now);accountStarts.push(now);break;
   }
-  return {done,failures};
+  try{
+    const result=await api('/control',{device,instance,value});
+    if(result.ok!==true)throw Error('Unconfirmed command');
+    if(result.trackingWarning){
+      trackingWarning=true;
+      $('sunriseStatus').textContent='A manually changed light may still be tracked for sunrise shutoff. Refresh to check.';
+    }
+  }catch(e){
+    if(e.rateLimited)limitedUntil=Date.now()+5000;
+    throw e; // A device may already have acted. Never replay a write automatically.
+  }
+}
+function startAction(){
+  busy=true;trackingWarning=false;pendingPowerCheck=null;
+  revision++;
+  clearTimeout(statusTimer);
+  $('refreshState').disabled=true;
+  $('stateStatus').textContent='Updating lights…';
+  $('deliveryMode').disabled=true;
+  commandFeedback('Sending…');
+}
+function finishAction(){
+  if(trackingWarning)commandFeedback($('commandFeedback').textContent+' · Check sunrise tracking.',true);
+  busy=false;
+  $('deliveryMode').disabled=false;
+  $('refreshState').disabled=statusLoading;
+  $('stateStatus').textContent='Waiting for status…';
+  draw();
+  scheduleRefresh(Math.max(1800,limitedUntil-Date.now()));
+}
+async function blink(){
+  if(busy)return commandFeedback('Another command is still running.',true);
+  const id=$('deviceChoice').value;
+  if(!id)return report('Select a fixture first',true);
+  startAction();
+  try{
+    commandFeedback('Testing fixture…');
+    await sendControl(id,'powerSwitch',0);
+    await pause(800);
+    await sendControl(id,'powerSwitch',1);
+    commandFeedback('Blink sent. Check the fixture.');
+  }catch(e){commandFeedback('Blink interrupted. '+e.message,true)}
+  finally{finishAction()}
+}
+// Always start the next waiting fixture when a slot opens, independent of other responses.
+async function runFixtureJobs(jobs,onSuccess,onProgress){
+  const failures=[],started=Date.now();
+  let next=0,done=0,first=null;
+  const width=Math.min(deliveryWidth(),jobs.length);
+  const lane=async()=>{
+    while(next<jobs.length){
+      const job=jobs[next++];
+      try{
+        await job.run();
+        if(first===null)first=Date.now()-started;
+        done++;
+        onSuccess(job);
+      }catch(e){
+        failures.push({marker:job.marker,error:e.message||'Request failed'});
+      }
+      onProgress(done,failures);
+    }
+  };
+  await Promise.all(Array.from({length:width},lane));
+  const elapsed=Date.now()-started;
+  const message=done+'/'+jobs.length+' accepted by cloud in '+elapsedText(elapsed);
+  const missed=failures.length?' · Check '+failures.map(f=>f.marker+1).join(', ')+
+    (failures.some(f=>/rate limit/i.test(f.error))?' · Govee rate limit':' · No automatic retry'):'';
+  $('batchStatus').textContent=message+missed;
+  $('actionTiming').textContent=deliveryDescription()+' · '+message+(first===null?'':' · first fixture '+elapsedText(first));
+  commandFeedback(message+missed,failures.length>0);
+  return {done,failures,elapsed};
 }
 async function applyCommand(instance,valueFn){
-  if(busy)return report('Wait for the current command batch to finish',true);
-  if(!selected.size)return report('Select at least one marker',true);
+  if(busy)return commandFeedback('Another command is still running.',true);
+  if(!selected.size)return commandFeedback('Select at least one light.',true);
   const indexes=[...selected].sort((a,b)=>a-b);
-  if(indexes.some(i=>!pairings[i]))return report('Pair every selected marker first',true);
-  busy=true;
+  const targets=indexes.map(i=>pairings[i]);
+  if(targets.some(id=>!id)||new Set(targets).size!==targets.length)return commandFeedback('Check the selected light pairings.',true);
+  const jobs=indexes.map((marker,k)=>{
+    const device=targets[k],value=typeof valueFn==='function'?valueFn(marker):valueFn;
+    return {marker,value,device,run:()=>sendControl(device,instance,value)};
+  });
+  startAction();
   try{
-    const jobs=indexes.map(i=>({marker:i,value:typeof valueFn==='function'?valueFn(i):valueFn,run:async function(){await api('/control',{device:pairings[i],instance,value:this.value})}}));
+    const start=Date.now(),accepted=[];
     const outcome=await runFixtureJobs(jobs,job=>{
       const i=job.marker,value=job.value;
-      if(instance==='powerSwitch'){lights[i].power=value;liveStates[i]=Boolean(value);}
-      if(instance==='brightness')lights[i].brightness=value;
-      if(instance==='colorRgb'){lights[i].color='#'+Number(value).toString(16).padStart(6,'0');lights[i].mode='color';lights[i].power=1;}
-      if(instance==='colorTemperatureK'){lights[i].kelvin=value;lights[i].mode='kelvin';lights[i].power=1;}
-    },(done,failures)=>{$('batchStatus').textContent=`${done}/${jobs.length} succeeded; ${failures.length} failed`;});
-    if(outcome.failures.length){report(`Sent ${outcome.done}/${jobs.length}. Failed marker(s): ${outcome.failures.map(f=>f.marker+1).join(', ')}. Retry failed lights individually or switch to Sequential.`,true);}
-    else report(`Sent ${instance} to ${outcome.done} light(s) (${deliveryMode==='batch'?'batches of 3':'sequential'})`);
-  }finally{busy=false;draw();}
+      if(pairings[i]!==job.device)return;
+      if(instance==='powerSwitch'){accepted.push(job);lights[i].power=value;liveStates[i]=Boolean(value)}
+      if(instance==='brightness'){lights[i].brightness=value;liveBrightness[i]=value}
+      if(instance==='colorRgb'){lights[i].color='#'+Number(value).toString(16).padStart(6,'0');lights[i].mode='color';lights[i].power=1}
+      if(instance==='colorTemperatureK'){lights[i].kelvin=value;lights[i].mode='kelvin';lights[i].power=1}
+      draw();
+    },(done,failures)=>commandFeedback(done+'/'+jobs.length+' accepted by cloud'+(failures.length?' · '+failures.length+' failed':'')));
+    if(accepted.length)pendingPowerCheck={stamp:revision,start,jobs:accepted,warn:trackingWarning||outcome.failures.length>0};
+    if(outcome.failures.length)report($('batchStatus').textContent,true);
+    else report('Sent '+instance+' to '+outcome.done+' light(s)');
+    if(instance==='brightness'&&brightness===jobs[0].value)sliderDirty=false;
+  }catch(e){commandFeedback('Command interrupted. '+e.message,true)}
+  finally{finishAction()}
 }
 function sendBrightness(){applyCommand('brightness',brightness)}
 function sendColor(){applyCommand('colorRgb',i=>parseInt(lights[i].color.slice(1),16))}
@@ -251,7 +437,7 @@ async function importLumaConfig(event){
     if(!confirm('Replace this browser’s current light pairings and marker positions with the imported configuration?'))return;
     positions=p.map(v=>[...v]);pairings={...pairs};if(Array.isArray(config.scenes)&&config.scenes.length<=30){const valid=config.scenes.every(validScene);if(!valid)throw Error('Invalid scene data');localStorage.setItem('luma-scenes-v3',JSON.stringify(config.scenes))}if(Array.isArray(config.lightStates)&&config.lightStates.length===12){config.lightStates.forEach((l,i)=>{if(validLight(l))Object.assign(lights[i],l)})}
     localStorage.setItem('luma-positions-v2',JSON.stringify(positions));localStorage.setItem(pairKey,JSON.stringify(pairings));
-    syncMarkerChoice();draw();renderScenes();
+    resetLiveStatus();syncMarkerChoice();draw();renderScenes();
     status.textContent='Imported '+Object.keys(pairings).length+' pairings and 12 marker positions. Connect to the Worker to control lights.';
   }catch(e){status.textContent='Import failed: '+e.message}finally{input.value=''}
 }
@@ -270,27 +456,47 @@ function activateNightLight(){
   recallScene(index,true);
 }
 async function recallScene(i,skipConfirm=false){
-  if(busy){$('sceneStatus').textContent='Another command is in progress';return;}
+  if(busy)return commandFeedback('Another command is still running.',true);
   const scene=readScenes()[i];if(!scene)return;
-  const missing=Array.from({length:12},(_,j)=>j).filter(j=>!pairings[j]);
-  if(missing.length){$('sceneStatus').textContent='Pair all 12 markers before applying a whole-home scene';return;}
-  if(!cloudToken()&&!$('accessToken').value.trim()){$('sceneStatus').textContent='Sign in to Household Sync first';return;}
+  const devices=scene.lights.map((_,j)=>pairings[j]);
+  if(devices.some(d=>!d)||new Set(devices).size!==12)return commandFeedback('Check the 12 fixture pairings first.',true);
+  if(!cloudToken()&&!$('accessToken').value.trim())return commandFeedback('Sign in to Household Sync first.',true);
   if(!skipConfirm&&!confirm('Apply scene '+scene.name+' to all 12 physical lights?'))return;
-  busy=true;
+  startAction();
   try{
     const jobs=scene.lights.map((l,j)=>({marker:j,run:async()=>{
-      const commands=l.power?[['powerSwitch',1],['brightness',l.brightness],l.mode==='kelvin'?['colorTemperatureK',l.kelvin]:['colorRgb',parseInt(l.color.slice(1),16)]]:[['powerSwitch',0]];
-      for(const [instance,value] of commands){await api('/control',{device:pairings[j],instance,value});if(commands.length>1)await pause(250);}
+      const device=devices[j];
+      await sendControl(device,'powerSwitch',l.power);
+      if(!l.power)return;
+      await sendControl(device,'brightness',l.brightness);
+      if(l.mode==='kelvin')await sendControl(device,'colorTemperatureK',l.kelvin);
+      else await sendControl(device,'colorRgb',parseInt(l.color.slice(1),16));
     }}));
-    const outcome=await runFixtureJobs(jobs,job=>{Object.assign(lights[job.marker],scene.lights[job.marker]);draw();},(done,failures)=>{$('sceneStatus').textContent=`Applying ${scene.name}: ${done}/12 complete, ${failures.length} failed`;});
-    $('sceneStatus').textContent=outcome.failures.length?`Scene partially applied (${outcome.done}/12). Failed markers: ${outcome.failures.map(f=>f.marker+1).join(', ')}. Retry in Sequential mode if needed.`:`Applied ${scene.name} to all 12 lights`;
+    const outcome=await runFixtureJobs(jobs,job=>{
+      const j=job.marker,l=scene.lights[j];
+      if(pairings[j]!==devices[j])return;
+      Object.assign(lights[j],l);
+      liveStates[j]=Boolean(l.power);
+      if(l.power)liveBrightness[j]=l.brightness;
+      draw();
+    },(done,failures)=>{
+      const msg='Applying '+scene.name+' · '+done+'/12 accepted by cloud'+(failures.length?' · '+failures.length+' failed':'');
+      $('sceneStatus').textContent=msg;
+      commandFeedback(msg,!!failures.length);
+    });
+    $('sceneStatus').textContent=scene.name+' · '+$('batchStatus').textContent;
     if(scene.name.trim().toLowerCase()==='night light'){
-      const succeeded=new Set(jobs.map(j=>j.marker).filter(j=>!outcome.failures.some(f=>f.marker===j)));
-      const devices=scene.lights.flatMap((l,j)=>l.power===1&&succeeded.has(j)?[pairings[j]]:[]);
-      try{await cloudRequest('/automation/night-activated','POST',{devices});}
-      catch(e){$('sceneStatus').textContent+=' · Sunrise tracking failed: '+e.message;}
+      const failed=new Set(outcome.failures.map(f=>f.marker));
+      const tracked=devices.filter((_,j)=>scene.lights[j].power===1&&!failed.has(j));
+      try{await cloudRequest('/automation/night-activated','POST',{devices:tracked})}
+      catch(e){
+        const msg='Sunrise shutoff tracking could not be confirmed.';
+        $('sceneStatus').textContent+=' · '+msg;
+        commandFeedback($('batchStatus').textContent+' · '+msg,true);
+      }
     }
-  }finally{busy=false;draw();}
+  }catch(e){commandFeedback('Scene interrupted. '+e.message,true)}
+  finally{finishAction()}
 }
 // Drag across markers while Sweep select is enabled. Standard tap-to-toggle remains available.
 const floorElement=$('floor');
@@ -301,41 +507,72 @@ function finishSweep(){if(sweepActive){sweepActive=false;draw();syncMarkerChoice
 floorElement.addEventListener('pointerup',finishSweep);floorElement.addEventListener('pointercancel',finishSweep);
 // Prevent page scroll during intentional sweep gestures only.
 floorElement.addEventListener('touchmove',e=>{if(sweeping&&sweepActive)e.preventDefault()},{passive:false});
-// Govee's state API reports live power and online status. Unknown is not treated as off.
+// Schedule relative to request start. Stop while hidden. Only one status request at a time.
+function scheduleRefresh(delay){
+  clearTimeout(statusTimer);
+  if(document.hidden||busy)return;
+  statusTimer=setTimeout(()=>refreshStates(false),delay);
+}
 async function refreshStates(force=false){
-  if(statusLoading||(!force&&document.hidden))return;
-  if(!force&&Date.now()-lastStateRefresh<30000)return;
-  if(!cloudToken()&&!$('accessToken').value.trim()){$('stateStatus').textContent='Sign in to refresh light status';return;}
-  const ids=[...new Set(Object.values(pairings).filter(Boolean))];
-  if(!ids.length){$('stateStatus').textContent='No paired fixtures';return;}
-  statusLoading=true;$('refreshState').disabled=true;$('stateStatus').textContent='Checking lights…';
+  if(busy||(!force&&document.hidden))return;
+  if(statusLoading){statusPending=true;return}
+  if(!cloudToken()&&!$('accessToken').value.trim()){$('stateStatus').textContent='Sign in to refresh light status';return}
+  const keys={...pairings},ids=[...new Set(Object.values(keys).filter(Boolean))];
+  if(!ids.length){$('stateStatus').textContent='No paired fixtures';return}
+  clearTimeout(statusTimer);
+  const started=Date.now(),stamp=revision;
+  statusLoading=true;
+  statusPending=false;
+  $('refreshState').disabled=true;
+  $('stateStatus').textContent='Checking lights…';
   try{
     const response=await api('/status',{devices:ids});
+    // A command issued while this read was in flight always wins.
+    if(stamp!==revision||busy)return;
     const states=response.states||{};
+    compareReportedPower(states);
+    let known=0,measured=0,failed=0;
     for(let i=0;i<12;i++){
-      const state=states[pairings[i]];
-      liveStates[i]=state&&state.online===true&&typeof state.power==='boolean'?state.power:null;
-      if(liveStates[i]!==null)lights[i].power=Number(liveStates[i]);
-      // Null means the API did not report brightness; don't display stale values as live.
-      if(state){
-        liveBrightness[i]=Number.isInteger(state.brightness)&&state.brightness>=1&&state.brightness<=100?state.brightness:null;
-        if(liveBrightness[i]!==null)lights[i].brightness=liveBrightness[i];
-      }
+      if(keys[i]!==pairings[i])continue;
+      const state=states[keys[i]];
+      const online=state?.online===true;
+      if(keys[i]&&(!state||state.error))failed++;
+      liveStates[i]=online&&typeof state?.power==='boolean'?state.power:null;
+      if(liveStates[i]!==null){lights[i].power=Number(liveStates[i]);known++}
+      liveBrightness[i]=online&&Number.isInteger(state.brightness)&&state.brightness>=1&&state.brightness<=100?state.brightness:null;
+      if(liveBrightness[i]!==null){lights[i].brightness=liveBrightness[i];measured++}
     }
-    if(selected.size===1){
+    if(!sliderDirty&&selected.size===1){
       const i=[...selected][0];
-      if(liveBrightness[i]!==null&&liveBrightness[i]!==undefined)brightness=lights[i].brightness;
+      if(Number.isInteger(liveBrightness[i]))brightness=liveBrightness[i];
     }
-    lastStateRefresh=Date.now();draw();
-    const known=liveStates.filter(v=>v!==null).length;
-    const measured=liveBrightness.filter(v=>Number.isInteger(v)).length;
-    $('stateStatus').textContent=known+'/'+ids.length+' power · '+measured+'/'+ids.length+' brightness · '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
-  }catch(e){$('stateStatus').textContent='Status unavailable: '+e.message;liveStates.fill(null);draw();}
-  finally{statusLoading=false;$('refreshState').disabled=false;}
+    draw();
+    $('stateStatus').textContent=known+'/'+ids.length+' power · '+measured+'/'+ids.length+' brightness · '+elapsedText(Date.now()-started)+' · '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+(failed?' · '+failed+' unavailable':'');
+  }catch(e){
+    if(stamp!==revision||busy)return;
+    $('stateStatus').textContent='Status unavailable. '+e.message;
+    liveStates.fill(null);liveBrightness.fill(null);draw();
+  }finally{
+    statusLoading=false;
+    $('refreshState').disabled=busy;
+    if(!busy&&!document.hidden){
+      if(statusPending)scheduleRefresh(0);
+      else if(stamp===revision)scheduleRefresh(Math.max(1000,30000-(Date.now()-started)));
+    }
+  }
 }
-// Refresh live power and brightness every 30 seconds while the app is visible.
-// Manual Refresh Status remains available and bypasses the timer throttle.
-setInterval(()=>{if(!document.hidden&&!statusLoading)refreshStates(false)},30000);
+function resetLiveStatus(){
+  pendingPowerCheck=null;
+  commandFeedback('');
+  revision++;
+  liveStates.fill(null);liveBrightness.fill(null);
+  if(!busy)scheduleRefresh(0);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)clearTimeout(statusTimer);
+  else if(statusLoading)statusPending=true;
+  else scheduleRefresh(0);
+});
 renderScenes();
 
 syncMarkerChoice();draw();
@@ -347,7 +584,7 @@ draw();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigat
 // A failed or conflicting write never replaces the local scene collection.
 let sceneVersion=null,scenePending=false,sceneBusy=false,sceneTimer=null,sceneLastSynced='';
 function sceneFingerprint(items){return JSON.stringify(items)}
-function sceneMessage(msg){$('sceneStatus').textContent=msg}
+function sceneMessage(msg){if(!busy)$('sceneStatus').textContent=msg}
 async function sceneInit(){
  if(!cloudToken()||sceneBusy)return;
  sceneBusy=true;
@@ -398,10 +635,8 @@ function cloudToken(){return localStorage.getItem(cloudSessionKey)||''}
 function cloudNotice(message,isError=false){const el=document.getElementById('cloudMessage');el.textContent=message;el.style.color=isError?'#ffb0b0':'#c8d9ec'}
 function cloudUi(loggedIn){document.getElementById('cloudLogin').classList.toggle('cloud-hidden',loggedIn);document.getElementById('cloudSignedIn').classList.toggle('cloud-hidden',!loggedIn)}
 async function cloudRequest(path,method='GET',body=null,token=cloudToken()){
- const response=await fetch(cloudEndpoint+path,{method,headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{})},body:body===null?undefined:JSON.stringify(body)});
- const json=await response.json().catch(()=>({error:'Invalid response'}));
- if(!response.ok||json.error)throw Error(json.error||'HTTP '+response.status);
- return json;
+ const options={method,headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{})},body:body===null?undefined:JSON.stringify(body)};
+ return fetchJSON(cloudEndpoint+path,options,15000,path);
 }
 async function cloudLogin(){
  const input=document.getElementById('householdPassword');const button=document.getElementById('cloudSignIn');
@@ -438,18 +673,30 @@ async function cloudDownload(){
  localStorage.setItem('luma-positions-v2',JSON.stringify(positions));localStorage.setItem(pairKey,JSON.stringify(pairings));localStorage.setItem(scenesKey,JSON.stringify(config.scenes));
  config.lightStates.forEach((l,i)=>Object.assign(lights[i],l));
  if(config.deliveryMode==='batch'||config.deliveryMode==='sequential')setDeliveryMode(config.deliveryMode);
- syncMarkerChoice();draw();renderScenes();sceneInit();
+ resetLiveStatus();syncMarkerChoice();draw();renderScenes();sceneInit();
  cloudNotice('Shared configuration loaded. Local backup remains in your downloaded JSON file.');
  }catch(e){cloudNotice('Load failed: '+e.message,true)}
 }
-async function cloudLogout(){sceneVersion=null;const token=cloudToken();localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Signed out on this device.');if(token)try{await cloudRequest('/auth/logout','POST',{},token)}catch{}}
+async function cloudLogout(){resetLiveStatus();draw();fastOrigin='';sceneVersion=null;const token=cloudToken();localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Signed out on this device.');if(token)try{await cloudRequest('/auth/logout','POST',{},token)}catch{}}
 document.getElementById('cloudSignIn').addEventListener('click',cloudLogin);
 document.getElementById('householdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')cloudLogin()});
 document.getElementById('cloudUpload').addEventListener('click',cloudUpload);
 document.getElementById('cloudDownload').addEventListener('click',cloudDownload);
 document.getElementById('cloudSignOut').addEventListener('click',cloudLogout);
 cloudUi(Boolean(cloudToken()));
-if(cloudToken())cloudRequest('/auth/session').then(async()=>{cloudNotice('Signed in. Shared configuration is available.');await connect();await sceneInit();}).catch(()=>{localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true)});
+if(cloudToken()){
+  cloudRequest('/auth/session').then(()=>{
+    cloudNotice('Signed in. Shared configuration is available.');
+    connect();sceneInit();
+  }).catch(e=>{
+    if(/Unauthorized|HTTP 401/i.test(e.message)){
+      localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true);
+    }else{
+      cloudNotice('Could not verify the session. '+e.message,true);
+      scheduleRefresh(0);
+    }
+  });
+}else if($('accessToken').value.trim())scheduleRefresh(0);
 
 updateKelvinValue();
 // Sunrise settings are stored in the Worker, not browser localStorage.
