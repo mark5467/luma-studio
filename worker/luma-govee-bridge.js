@@ -1,4 +1,5 @@
-// Shagbark Lights v4.7 — Scene sync backend, compatible with v4.3 frontend.*
+// Shagbark Lights Worker v5.4.0 — batch control, cached inventory, Govee timeouts.
+// Compatible with app v5.3.0 (per-light /control) and v5.4.0 (/batch).
 
 // Keep GOVEE_API_KEY and LUMA_ACCESS_TOKEN in Cloudflare Worker secrets.*
 
@@ -12,9 +13,13 @@ function reply(data,status=200){return new Response(JSON.stringify(data),{status
 
 function sameToken(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 
+// Govee calls give up after 6 s, so one hung request cannot hold the phone for 15 s.
+const GOVEE_TIMEOUT_MS=6000;
 async function govee(env,path,method='GET',payload){
 
- const response=await fetch(API+path,{method,headers:{'Govee-API-Key':env.GOVEE_API_KEY,'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
+ let response;
+ try{response=await fetch(API+path,{method,headers:{'Govee-API-Key':env.GOVEE_API_KEY,'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(GOVEE_TIMEOUT_MS)});}
+ catch(e){throw new Error(e?.name==='TimeoutError'||e?.name==='AbortError'?'Govee did not answer in '+GOVEE_TIMEOUT_MS/1000+' s':'Govee unreachable: '+(e?.message||e));}
 
  const json=await response.json().catch(()=>({message:'Invalid response from Govee'}));
 
@@ -27,6 +32,46 @@ async function govee(env,path,method='GET',payload){
 }
 
 
+
+// The fixture list rarely changes. Fetching it before every command doubled Govee calls
+// and spent rate limit, so keep it in memory for an hour; /devices always refreshes it.
+const INVENTORY_TTL_MS=60*60*1000;
+let inventoryCache=null;
+async function inventory(env,{fresh=false}={}){
+ if(!fresh&&inventoryCache&&Date.now()-inventoryCache.at<INVENTORY_TTL_MS)return {map:inventoryCache.map,source:'memory'};
+ const r=await govee(env,'/user/devices');
+ const map=new Map((r.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>[d.device,d]));
+ inventoryCache={at:Date.now(),map};
+ return {map,source:'fresh'};
+}
+// Look up fixtures; if one is missing from a cached list, refresh once (a light was just added).
+async function fixtures(env,ids){
+ let inv=await inventory(env);
+ if(inv.source==='memory'&&ids.some(id=>!inv.map.has(id)))inv=await inventory(env,{fresh:true});
+ return inv;
+}
+
+const CONTROL_TYPES={powerSwitch:'devices.capabilities.on_off',brightness:'devices.capabilities.range',colorRgb:'devices.capabilities.color_setting',colorTemperatureK:'devices.capabilities.color_setting'};
+const CONTROL_LIMITS={powerSwitch:[0,1],brightness:[1,100],colorRgb:[0,16777215],colorTemperatureK:[2000,9000]};
+function validStep(step){
+ if(!step||!Object.hasOwn(CONTROL_TYPES,step.instance)||!Number.isInteger(step.value))return false;
+ const [min,max]=CONTROL_LIMITS[step.instance];return step.value>=min&&step.value<=max;
+}
+async function sendStep(env,light,step){
+ const type=CONTROL_TYPES[step.instance];
+ if(!(light.capabilities||[]).some(c=>c.type===type&&c.instance===step.instance))throw new Error('Fixture does not advertise '+step.instance);
+ return govee(env,'/device/control','POST',{requestId:crypto.randomUUID(),payload:{sku:light.sku,device:light.device,capability:{type,instance:step.instance,value:step.value}}});
+}
+// A manual change to a tracked fixture exempts it from sunrise shutoff. Runs after the reply.
+async function untrack(env,devices){
+ if(!env.DB||!devices.length)return;
+ const state=await getAuto(env);
+ if(!state.active?.devices?.length)return;
+ const remaining=state.active.devices.filter(id=>!devices.includes(id));
+ if(remaining.length===state.active.devices.length)return;
+ state.active=remaining.length?{...state.active,devices:remaining}:null;
+ await putAuto(env,state);
+}
 
 const SESSION_SECONDS=90*24*60*60;
 
@@ -108,8 +153,7 @@ async function autoTick(env,now=new Date()){
  state.lastRun=day;
  await putAuto(env,state);
  const devices=[...new Set(state.active.devices)];
- const inventory=await govee(env,'/user/devices');
- const allowed=new Map((inventory.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>[d.device,d]));
+ const allowed=(await fixtures(env,devices)).map;
  const failed=[];
  for(const id of devices){
   const d=allowed.get(id);
@@ -131,7 +175,8 @@ async function autoTick(env,now=new Date()){
 }
 export default {
  async scheduled(event,env,ctx){ctx.waitUntil(autoTick(env,event.scheduledTime?new Date(event.scheduledTime):new Date()));},
- async fetch(request,env){
+ async fetch(request,env,ctx){
+ const started=Date.now();
 
  const origin=request.headers.get('Origin');
 
@@ -215,8 +260,7 @@ export default {
    const body=await request.json().catch(()=>null);
    if(!body||!Array.isArray(body.devices)||body.devices.length>12||body.devices.some(id=>typeof id!=='string'||id.length>200))return reply({error:'Invalid fixture list'},400);
    const ids=[...new Set(body.devices)];
-   const inventory=await govee(env,'/user/devices');
-   const valid=new Set((inventory.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>d.device));
+   const valid=(await fixtures(env,ids)).map;
    if(ids.some(id=>!valid.has(id)))return reply({error:'Unknown fixture'},404);
    const state=await getAuto(env);
    state.active=ids.length?{at:new Date().toISOString(),devices:ids}:null;
@@ -319,11 +363,11 @@ export default {
 
   if(path==='/devices'&&request.method==='GET'){
 
-   const r=await govee(env,'/user/devices');
+   const inv=await inventory(env,{fresh:true});
 
-   const devices=(r.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>({device:d.device,sku:d.sku,deviceName:d.deviceName,capabilities:d.capabilities||[]}));
+   const devices=[...inv.map.values()].map(d=>({device:d.device,sku:d.sku,deviceName:d.deviceName,capabilities:d.capabilities||[]}));
 
-   return reply({devices});
+   return reply({devices,fastControl:true,batch:true,timings:{inventoryMs:Date.now()-started,inventorySource:inv.source,totalMs:Date.now()-started}});
 
   }
 
@@ -335,19 +379,17 @@ export default {
 
    const ids=[...new Set(body.devices)];
 
-   const r=await govee(env,'/user/devices');
-
-   const allowed=new Map((r.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>[d.device,d]));
+   const inv=await fixtures(env,ids),allowed=inv.map,inventoryMs=Date.now()-started;
 
    if(ids.some(id=>!allowed.has(id)))return reply({error:'Unknown fixture'},404);
 
    const states={};
 
-   // Limit parallel upstream requests to three to reduce bursts.*
+   // Read all fixtures at once (at most 12); one slow light no longer delays the others.
 
-   for(let offset=0;offset<ids.length;offset+=3){
+   {
 
-    await Promise.all(ids.slice(offset,offset+3).map(async id=>{
+    await Promise.all(ids.map(async id=>{
 
      try{
 
@@ -372,7 +414,7 @@ export default {
 
    }
 
-   return reply({states,checkedAt:new Date().toISOString()});
+   return reply({states,checkedAt:new Date().toISOString(),fastControl:true,batch:true,timings:{inventoryMs,inventorySource:inv.source,stateMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
 
   }
 
@@ -380,36 +422,59 @@ export default {
 
    const body=await request.json().catch(()=>null);
 
-   const allowed={powerSwitch:'devices.capabilities.on_off',brightness:'devices.capabilities.range',colorRgb:'devices.capabilities.color_setting',colorTemperatureK:'devices.capabilities.color_setting'};
+   if(!body||typeof body.device!=='string'||!Object.hasOwn(CONTROL_TYPES,body?.instance)||!Number.isInteger(body.value))return reply({error:'Invalid command'},400);
 
-   if(!body||typeof body.device!=='string'||!Object.hasOwn(allowed,body.instance)||!Number.isInteger(body.value))return reply({error:'Invalid command'},400);
+   if(!validStep(body))return reply({error:'Value out of range'},400);
 
-   const limits={powerSwitch:[0,1],brightness:[1,100],colorRgb:[0,16777215],colorTemperatureK:[2000,9000]};
+   const inv=await fixtures(env,[body.device]),inventoryMs=Date.now()-started;
 
-   const [min,max]=limits[body.instance];if(body.value<min||body.value>max)return reply({error:'Value out of range'},400);
-
-   const r=await govee(env,'/user/devices');
-
-   const light=(r.data||[]).find(d=>d.sku===DEVICE_SKU&&d.device===body.device);
+   const light=inv.map.get(body.device);
 
    if(!light)return reply({error:'Fixture not found'},404);
 
-   const cap=(light.capabilities||[]).find(c=>c.type===allowed[body.instance]&&c.instance===body.instance);
+   let result;
+   try{result=await sendStep(env,light,body);}
+   catch(e){if(/advertise/.test(e.message))return reply({error:e.message},400);throw e;}
 
-   if(!cap)return reply({error:'Fixture does not advertise this capability'},400);
+   // Before replying (as in v5.2.1): the app may call /automation/night-activated next.
+   await untrack(env,[body.device]).catch(()=>{});
 
-   const result=await govee(env,'/device/control','POST',{requestId:crypto.randomUUID(),payload:{sku:light.sku,device:light.device,capability:{type:allowed[body.instance],instance:body.instance,value:body.value}}});
-   // A manual change to a tracked fixture exempts it from sunrise shutoff.
-   if(env.DB){
-    const state=await getAuto(env);
-    if(state.active?.devices?.includes(body.device)){
-     state.active.devices=state.active.devices.filter(id=>id!==body.device);
-     if(!state.active.devices.length)state.active=null;
-     await putAuto(env,state);
-    }
-   }
+   return reply({ok:true,result,fastControl:true,timings:{inventoryMs,inventorySource:inv.source,controlMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
 
-   return reply({ok:true,result});
+  }
+
+  // One request for a whole action: every fixture in parallel, each fixture's steps in order
+  // (power, then brightness, then colour). Writes are never retried: a light may already have acted.
+  if(path==='/batch'&&request.method==='POST'){
+
+   const body=await request.json().catch(()=>null);
+
+   const items=body?.commands;
+
+   if(!Array.isArray(items)||items.length<1||items.length>12||items.some(c=>!c||typeof c.device!=='string'||c.device.length>200||!Array.isArray(c.steps)||c.steps.length<1||c.steps.length>4||!c.steps.every(validStep))||new Set(items.map(c=>c.device)).size!==items.length)return reply({error:'Invalid batch'},400);
+
+   const inv=await fixtures(env,items.map(c=>c.device)),inventoryMs=Date.now()-started;
+
+   if(items.some(c=>!inv.map.has(c.device)))return reply({error:'Unknown fixture'},404);
+
+   const results={};
+
+   await Promise.all(items.map(async c=>{
+    const light=inv.map.get(c.device),t0=Date.now();
+    let done=0;
+    try{
+     for(const step of c.steps){await sendStep(env,light,step);done++;}
+     results[c.device]={ok:true,steps:done,ms:Date.now()-t0};
+    }catch(e){results[c.device]={ok:false,steps:done,ms:Date.now()-t0,error:String(e.message||e)};}
+   }));
+
+   // Any fixture that received at least one command counts as manually changed.
+   const touched=items.filter(c=>results[c.device].steps>0).map(c=>c.device);
+   if(!body.keepTracking)ctx?.waitUntil(untrack(env,touched).catch(()=>{}));
+
+   const failed=Object.values(results).filter(r=>!r.ok).length;
+
+   return reply({ok:failed===0,results,fastControl:true,batch:true,timings:{inventoryMs,inventorySource:inv.source,controlMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
 
   }
 
