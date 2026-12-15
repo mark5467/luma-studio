@@ -1,0 +1,1038 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0f16"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shagbark Lights"><link rel="apple-touch-icon" href="../icon-180.png?v=514"><title>Shagbark Lights · New look (preview)</title><style>
+/* Shagbark Lights — "Evening" design preview. Same Worker, same saved settings, same features as the classic page. */
+:root{color-scheme:dark;--bg:#0c0f16;--card:#151a24;--card2:#1b2130;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--text:#f4f1ea;--muted:#9aa2b2;--faint:#6b7385;--amber:#ffb45e;--amber2:#ff8f3c;--green:#5fd39a;--red:#ff6b6b;--radius:22px;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:radial-gradient(120% 60% at 50% -10%,rgba(255,170,90,.13),transparent 60%),var(--bg);-webkit-font-smoothing:antialiased}
+.round{font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(var(--safe-b) + 110px)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.hidden{display:none!important}
+
+/* Header */
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 2px 14px}
+.hello{color:var(--muted);font-size:14px;font-weight:600;letter-spacing:.01em}
+h1{margin:2px 0 0;font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.summary{margin-top:6px;color:var(--muted);font-size:14px;display:flex;align-items:center;gap:7px}
+.summary .dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.summary .dot.on{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.icons{display:flex;gap:8px;margin-top:4px}
+.icon-btn{width:42px;height:42px;border-radius:14px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted)}
+.icon-btn svg{width:20px;height:20px}
+.icon-btn:active{transform:scale(.95)}
+.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Room cards */
+.rooms{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.room{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
+.room.lit{background:linear-gradient(160deg,rgba(255,180,94,.16),rgba(255,180,94,.03) 60%),var(--card);border-color:rgba(255,180,94,.25)}
+.room-name{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+.room-name strong{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.room-name span{font-size:13px;color:var(--muted)}
+.room-dots{display:flex;gap:4px}
+.room-dots i{width:9px;height:9px;border-radius:50%;background:#2a3142}
+.room-dots i.on{background:var(--c,#ffb45e);box-shadow:0 0 6px var(--c,#ffb45e)}
+.room-dots i.unk{background:transparent;border:1px dashed #5b6375}
+.pair-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pill{height:40px;border-radius:13px;font-weight:700;font-size:15px;background:var(--card2);border:1px solid var(--line2)}
+.pill.on{background:linear-gradient(180deg,#ffc173,#ff9c45);color:#2a1606;border-color:transparent}
+.pill:active:not(:disabled){transform:scale(.97)}
+.house{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;padding:10px 12px 10px 16px}
+.house .pair-btns{width:170px}
+
+/* Floor plan */
+.section-title{display:flex;justify-content:space-between;align-items:baseline;margin:24px 4px 10px}
+.section-title h2{margin:0;font-size:20px;font-weight:750;letter-spacing:-.02em}
+.section-title button,.link{color:var(--amber);font-size:15px;font-weight:650}
+.plan-card{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:10px}
+.floor{position:relative;border-radius:18px;overflow:hidden;background:#0b1323;touch-action:pan-y}
+.floor img{display:block;width:100%;height:auto;filter:saturate(.25) brightness(.85) contrast(1.05);opacity:.9;user-select:none;-webkit-user-select:none;pointer-events:none}
+.floor.sweep{touch-action:none;box-shadow:inset 0 0 0 2px var(--amber)}
+.pools{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen}
+.pool{position:absolute;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,var(--c) 0%,transparent 65%);opacity:0;transition:opacity .5s,background .5s}
+.marker{position:absolute;width:44px;height:44px;transform:translate(-50%,-50%);display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
+.marker .orb{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 12px/1 ui-rounded,-apple-system,sans-serif;background:#1d2433;color:#7d8597;border:1.5px solid #3a4254;transition:transform .2s,box-shadow .3s,background .3s}
+.marker.on .orb{background:radial-gradient(circle at 40% 35%,#fff 0%,var(--c) 70%);color:rgba(0,0,0,.72);border-color:rgba(255,255,255,.85);box-shadow:0 0 12px var(--c),0 0 26px var(--c)}
+.marker.unknown .orb{border-style:dashed;border-color:#8a7754}
+.marker.unpaired .orb{opacity:.45}
+.marker.selected .orb{transform:scale(1.18);outline:2.5px solid #fff;outline-offset:3px}
+.marker .pct{position:absolute;top:39px;left:50%;transform:translateX(-50%);font:700 10px/1 ui-rounded,-apple-system,sans-serif;color:#e8e2d4;background:rgba(10,13,20,.78);padding:2px 5px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.marker:not(.on) .pct{display:none}
+.floor.move .marker .orb{border-style:dashed;border-color:var(--amber)}
+.marker.moving{opacity:.6}
+.chips{display:flex;gap:7px;overflow-x:auto;padding:10px 2px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);font-size:14px;font-weight:650;color:#d9d4ca}
+.chip.active{background:rgba(255,180,94,.16);border-color:rgba(255,180,94,.55);color:var(--amber)}
+
+/* Controls */
+.controls{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;transition:opacity .2s}
+.controls.idle .ctl-body{opacity:.4;pointer-events:none}
+.ctl-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.ctl-head strong{font-size:18px;letter-spacing:-.01em}
+.ctl-head .hint{color:var(--muted);font-size:14px}
+.power{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.power button{height:56px;border-radius:17px;font-size:17px;font-weight:750;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--card2);border:1px solid var(--line2)}
+.power .p-on{background:linear-gradient(180deg,#ffc173,#ff9c45);color:#2a1606;border:0;box-shadow:0 8px 22px rgba(255,150,60,.25)}
+.power button:active:not(:disabled){transform:scale(.97)}
+.label{display:flex;justify-content:space-between;align-items:baseline;margin:20px 2px 9px;color:var(--muted);font-size:14px;font-weight:650}
+.label output{color:var(--text);font:750 15px ui-rounded,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+input[type=range].big{-webkit-appearance:none;appearance:none;width:100%;height:46px;border-radius:15px;background:linear-gradient(90deg,#ffd9a3 0%,#ffb45e var(--p,80%),#232a39 var(--p,80%));outline-offset:3px;margin:0;cursor:pointer}
+input[type=range].big::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:46px;border-radius:12px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);border:4px solid #fff}
+input[type=range].big::-moz-range-thumb{width:16px;height:40px;border-radius:12px;background:#fff;border:0;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+input[type=range].kelvin{background:linear-gradient(90deg,#ff9b42,#ffd8a8 30%,#fff7ee 50%,#dbe9ff 75%,#a9c8ff)}
+.swatches{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.swatches::-webkit-scrollbar{display:none}
+.swatches button{flex:none;width:44px;height:44px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18),0 4px 12px rgba(0,0,0,.35)}
+.swatches button:active{transform:scale(.92)}
+.swatches button.current{box-shadow:0 0 0 3px var(--bg),0 0 0 5px #fff}
+
+/* Scenes */
+.night{width:100%;text-align:left;border-radius:var(--radius);padding:18px;background:radial-gradient(90% 120% at 100% 0%,rgba(255,196,120,.28),transparent 55%),linear-gradient(140deg,#1f2a52,#2b2559 55%,#3a2a5e);border:1px solid rgba(180,170,255,.22);display:flex;align-items:center;gap:14px;box-shadow:0 12px 30px rgba(30,20,80,.35)}
+.night .moon{width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:27px;flex:none}
+.night strong{display:block;font-size:19px;letter-spacing:-.01em}
+.night span{font-size:13.5px;color:#c9c5e8}
+.night:active{transform:scale(.985)}
+.sunrise{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-top:10px}
+.sunrise div{font-size:15px;font-weight:650}
+.sunrise small{display:block;color:var(--muted);font-size:12.5px;font-weight:500;margin-top:2px}
+.switch{position:relative;width:52px;height:32px;flex:none}
+.switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:999px;background:#2c3445;transition:background .2s}
+.switch i::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.switch input:checked+i{background:var(--green)}
+.switch input:checked+i::after{transform:translateX(20px)}
+.switch input:focus-visible+i{outline:2px solid var(--amber);outline-offset:3px}
+.scene-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.scene-tile{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:9px;min-height:84px}
+.scene-tile .strip{height:22px;border-radius:8px;background:var(--g);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.scene-tile strong{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.scene-tile:active{transform:scale(.97)}
+.empty{color:var(--muted);font-size:14px;padding:6px 4px}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 18px);transform:translate(-50%,140%);width:min(520px,calc(100% - 24px));background:rgba(28,33,46,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line2);border-radius:18px;padding:13px 16px;display:flex;align-items:center;gap:11px;font-size:14.5px;box-shadow:0 14px 40px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.2,.9,.3,1.2),visibility 0s .35s;visibility:hidden;z-index:30}
+.toast.show{transform:translate(-50%,0);visibility:visible;transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+.toast .ti{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(95,211,154,.18);color:var(--green);font-weight:800}
+.toast.warn .ti{background:rgba(255,180,94,.18);color:var(--amber)}
+.toast.busy .ti{background:none;border:2.5px solid rgba(255,255,255,.2);border-top-color:var(--amber);animation:spin .8s linear infinite}
+
+/* Sheets */
+.sheet{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end;visibility:hidden}
+.sheet.open{visibility:visible}
+.sheet .scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity .25s}
+.sheet.open .scrim{opacity:1}
+.sheet .panel{position:relative;max-height:92vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#121620;border-top-left-radius:26px;border-top-right-radius:26px;border:1px solid var(--line2);border-bottom:0;padding:8px 18px calc(var(--safe-b) + 28px);transform:translateY(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1);width:100%;max-width:600px;margin:0 auto}
+.sheet.open .panel{transform:none}
+.grab{width:40px;height:5px;border-radius:9px;background:#3a4152;margin:4px auto 10px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;position:sticky;top:-8px;background:#121620;padding:6px 0;z-index:1}
+.sheet-head h2{margin:0;font-size:22px;letter-spacing:-.02em}
+.group{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0}
+.group h3{margin:0 0 4px;font-size:16px}
+.group p,.small{color:var(--muted);font-size:13.5px;margin:6px 0;overflow-wrap:anywhere}
+.group label{display:block;font-size:13px;color:var(--muted);font-weight:650;margin:10px 0 5px}
+.field,.group select{width:100%;height:46px;background:#0d1119;border:1px solid var(--line2);border-radius:13px;color:var(--text);padding:0 13px;font:inherit;font-size:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 15px;border-radius:13px;background:var(--card2);border:1px solid var(--line2);font-weight:650;font-size:14.5px;margin:6px 6px 0 0}
+.btn.primary{background:linear-gradient(180deg,#ffc173,#ff9c45);color:#2a1606;border:0}
+.btn.danger{color:#ff9b9b}
+.btn:active:not(:disabled){transform:scale(.97)}
+.ok{color:var(--green)!important}.warn{color:#ffc58a!important}
+.scene-item{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.scene-item:first-child{border-top:0}
+.scene-item span{flex:1;font-weight:650;overflow-wrap:anywhere}
+.scene-item button{min-height:36px;padding:0 11px;border-radius:11px;background:var(--card2);border:1px solid var(--line2);font-size:13.5px;font-weight:650}
+.scene-list .small{margin:0}
+details.more summary{cursor:pointer;color:var(--muted);font-weight:650;font-size:14px;padding:6px 0}
+#latencyDetails{font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#c5cbd8;margin:6px 0 0}
+.classic{display:block;text-align:center;margin:26px 0 0;color:var(--faint);font-size:13.5px}
+.classic a{color:var(--muted)}
+
+/* Welcome / sign-in */
+.welcome{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(80% 50% at 50% 30%,rgba(255,170,90,.22),transparent 70%),var(--bg)}
+.welcome .box{width:100%;max-width:380px;text-align:center}
+.welcome img{width:84px;height:84px;border-radius:22px;box-shadow:0 12px 40px rgba(255,150,60,.25)}
+.welcome h2{font-size:28px;margin:18px 0 6px;letter-spacing:-.03em}
+.welcome p{color:var(--muted);margin:0 0 22px}
+.welcome .field{text-align:center;height:52px;font-size:17px}
+.welcome .btn{width:100%;min-height:52px;font-size:17px;margin:12px 0 0}
+.welcome .skip{margin-top:18px;color:var(--muted);font-size:14.5px;font-weight:600}
+#cloudMessage{min-height:20px;margin-top:12px}
+@media(min-width:620px){main{padding-top:30px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+
+<!-- Sign-in screen (shown until signed in or skipped) -->
+<div class="welcome hidden" id="welcome" role="dialog" aria-labelledby="welcomeTitle">
+  <div class="box">
+    <img src="../icon-192.png?v=513" alt="">
+    <h2 id="welcomeTitle" class="round">Welcome home</h2>
+    <p>Enter the household password to control the lights.</p>
+    <div id="cloudLogin">
+      <input id="householdPassword" class="field" type="password" autocomplete="current-password" placeholder="Household password" aria-label="Household password">
+      <button id="cloudSignIn" type="button" class="btn primary">Sign in</button>
+    </div>
+    <div class="small" id="cloudMessage" role="status"></div>
+    <button type="button" class="skip" onclick="skipWelcome()">Look around without signing in</button>
+  </div>
+</div>
+
+<main>
+  <header class="head">
+    <div>
+      <div class="hello" id="hello">Good evening</div>
+      <h1 class="round">Shagbark Lights</h1>
+      <div class="summary"><i class="dot" id="sumDot"></i><span id="houseSummary">Checking lights…</span></div>
+    </div>
+    <div class="icons">
+      <button type="button" class="icon-btn" id="refreshState" onclick="refreshStates(true)" aria-label="Refresh light status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+      <button type="button" class="icon-btn" onclick="openSheet('settingsSheet')" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </header>
+
+  <section class="rooms" aria-label="Rooms">
+    <div class="room" id="roomKitchen">
+      <button type="button" class="room-name" onclick="selectGroup(0,6)"><strong>Kitchen</strong><span id="kitchenCount">6 lights</span></button>
+      <div class="room-dots" id="kitchenDots"></div>
+      <div class="pair-btns"><button type="button" class="pill" onclick="roomPower(0,6,0)">Off</button><button type="button" class="pill on" onclick="roomPower(0,6,1)">On</button></div>
+    </div>
+    <div class="room" id="roomLiving">
+      <button type="button" class="room-name" onclick="selectGroup(6,12)"><strong>Living room</strong><span id="livingCount">6 lights</span></button>
+      <div class="room-dots" id="livingDots"></div>
+      <div class="pair-btns"><button type="button" class="pill" onclick="roomPower(6,12,0)">Off</button><button type="button" class="pill on" onclick="roomPower(6,12,1)">On</button></div>
+    </div>
+    <div class="room house">
+      <button type="button" class="room-name" onclick="selectGroup(0,12)"><strong>Whole house</strong><span>All 12 lights</span></button>
+      <div class="pair-btns"><button type="button" class="pill" onclick="roomPower(0,12,0)">All off</button><button type="button" class="pill on" onclick="roomPower(0,12,1)">All on</button></div>
+    </div>
+  </section>
+
+  <div class="section-title"><h2>Floor plan</h2><span class="small" id="planHint">Tap lights to pick them</span></div>
+  <div class="plan-card">
+    <div class="floor" id="floor"><img src="../floorplan-blueprint.png" alt="Kitchen and living room floor plan with twelve lights" id="plan"><div class="pools" id="pools"></div></div>
+    <div class="chips" role="toolbar" aria-label="Pick lights">
+      <button type="button" class="chip" onclick="selectGroup(0,6)">Kitchen</button>
+      <button type="button" class="chip" onclick="selectGroup(6,12)">Living room</button>
+      <button type="button" class="chip" onclick="selectGroup(0,12)">All 12</button>
+      <button type="button" class="chip" id="sweepBtn" onclick="toggleSweep()" aria-pressed="false">Drag to pick</button>
+      <button type="button" class="chip" onclick="selected.clear();draw();syncMarkerChoice()">Clear</button>
+    </div>
+  </div>
+
+  <section class="controls idle" id="controls" aria-label="Adjust picked lights">
+    <div class="ctl-head"><strong id="status">No lights picked</strong><span class="hint" id="ctlHint">Tap a light or a room</span></div>
+    <div class="ctl-body">
+      <div class="power"><button type="button" onclick="applyCommand('powerSwitch',0)">Off</button><button type="button" class="p-on" onclick="applyCommand('powerSwitch',1)">On</button></div>
+      <label class="label" for="brightness">Brightness <output id="brightnessValue" for="brightness">80%</output></label>
+      <input id="brightness" class="big" type="range" min="1" max="100" value="80" oninput="sliderDirty=true;brightness=+this.value;draw()" onchange="if(selected.size)sendBrightness()">
+      <span class="hidden" id="brightnessLabel"></span>
+      <div class="label">Color</div>
+      <div class="swatches" id="palette"></div>
+      <label class="label" for="kelvin">White <output id="kelvinValue" for="kelvin">3000 K</output></label>
+      <input type="range" class="big kelvin" id="kelvin" min="2000" max="9000" step="100" value="3000" oninput="updateKelvinValue()" onchange="if(selected.size)applyCommand('colorTemperatureK',+this.value)">
+      <div class="small" style="display:flex;justify-content:space-between;margin-top:6px"><span>Warm</span><span>Daylight</span></div>
+    </div>
+  </section>
+
+  <div class="section-title"><h2>Scenes</h2><button type="button" onclick="openSheet('scenesSheet')">Edit</button></div>
+  <button type="button" class="night" onclick="activateNightLight()" aria-label="Turn on the Night Light scene"><span class="moon">☾</span><span><strong class="round">Night Light</strong><span>Soft glow for the evening, one tap</span></span></button>
+  <div class="sunrise"><div>Turn off at sunrise<small id="sunriseStatus">Night Light lights go off 15 min after sunrise</small></div><label class="switch" aria-label="Turn Night Light off at sunrise"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"><i></i></label></div>
+  <div class="scene-grid" id="sceneTiles"></div>
+
+  <p class="classic">Preview of a new look · <a href="../">Open the classic page</a></p>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon">✓</span><span id="commandFeedback"></span></div>
+
+<!-- Scenes sheet -->
+<div class="sheet" id="scenesSheet" aria-hidden="true">
+  <div class="scrim" onclick="closeSheet('scenesSheet')"></div>
+  <div class="panel" role="dialog" aria-labelledby="scenesTitle" id="customScenes">
+    <div class="grab"></div>
+    <div class="sheet-head"><h2 id="scenesTitle" class="round">Scenes</h2><button type="button" class="link" onclick="closeSheet('scenesSheet')">Done</button></div>
+    <div class="group">
+      <h3>Save how the lights look now</h3>
+      <p>Saves the color, brightness, on/off and white setting of all 12 lights. Name it “Night Light” to make it the Night Light button.</p>
+      <input id="sceneName" class="field" maxlength="45" placeholder="Scene name, like Movie night">
+      <button type="button" class="btn primary" onclick="saveNamedScene()">Save scene</button>
+    </div>
+    <div class="group"><div class="scene-list" id="sceneList"></div></div>
+    <p class="small" id="sceneStatus">Scenes sync automatically when signed in.</p>
+  </div>
+</div>
+
+<!-- Settings sheet -->
+<div class="sheet" id="settingsSheet" aria-hidden="true">
+  <div class="scrim" onclick="closeSheet('settingsSheet')"></div>
+  <div class="panel" role="dialog" aria-labelledby="settingsTitle">
+    <div class="grab"></div>
+    <div class="sheet-head"><h2 id="settingsTitle" class="round">Settings</h2><button type="button" class="link" onclick="closeSheet('settingsSheet')">Done</button></div>
+
+    <div class="group" id="cloudPanel">
+      <h3>Household account</h3>
+      <div id="cloudSignedOut"><p>Not signed in on this phone.</p><button type="button" class="btn primary" onclick="showWelcome()">Sign in</button></div>
+      <div id="cloudSignedIn" class="hidden">
+        <p class="ok">Signed in on this phone. Scenes sync automatically.</p>
+        <button id="cloudDownload" type="button" class="btn">Load shared setup</button>
+        <button id="cloudUpload" type="button" class="btn">Upload this phone's setup</button>
+        <button id="cloudSignOut" type="button" class="btn danger">Sign out</button>
+      </div>
+      <p class="small" id="stateStatus" aria-live="polite">Status not checked</p>
+    </div>
+
+    <div class="group">
+      <h3>Light pairing</h3>
+      <p>Match each dot on the floor plan to a real Govee light. Never enter the Govee API key here.</p>
+      <label for="markerChoice">Dot on the floor plan</label><select id="markerChoice" onchange="chooseMarker()"></select>
+      <label for="deviceChoice">Govee light</label><select id="deviceChoice"></select>
+      <button type="button" class="btn" onclick="blink()">Blink it</button><button type="button" class="btn primary" onclick="pair()">Save pairing</button><button type="button" class="btn danger" onclick="unpair()">Unpair</button>
+      <p class="small" id="pairStatus">No light selected</p>
+      <button type="button" class="btn" id="moveMarkersBtn" onclick="toggleEdit()">Move dots: Off</button><button type="button" class="btn" onclick="if(confirm('Put all 12 dots back in their original spots?'))resetPositions()">Reset dot positions</button>
+    </div>
+
+    <div class="group">
+      <h3>Connection</h3>
+      <label for="workerUrl">Cloudflare Worker URL</label><input id="workerUrl" class="field" placeholder="https://your-worker.workers.dev" autocomplete="off">
+      <label for="accessToken">Luma access token (older setups, optional)</label><input id="accessToken" class="field" type="password" placeholder="LUMA_ACCESS_TOKEN" autocomplete="off">
+      <button type="button" class="btn" onclick="connect()">Connect / refresh lights</button><button type="button" class="btn" onclick="disconnect()">Forget token</button>
+      <p id="connStatus" class="small">Not connected</p>
+    </div>
+
+    <div class="group">
+      <h3>Move setup between devices</h3>
+      <p>Pairings, dot positions and scenes. No passwords or keys.</p>
+      <button type="button" class="btn" onclick="exportLumaConfig()">Export</button><button type="button" class="btn" onclick="document.getElementById('configFile').click()">Import</button>
+      <input id="configFile" type="file" accept=".json,application/json" class="hidden" onchange="importLumaConfig(event)">
+      <p id="configStatus" class="small">Import replaces this browser's pairings and dot positions.</p>
+    </div>
+
+    <div class="group">
+      <h3>How commands are sent</h3>
+      <label for="deliveryMode">Delivery</label>
+      <select id="deliveryMode" onchange="setDeliveryMode(this.value)"><option value="batch">All at once (automatic)</option><option value="sequential">One at a time (fallback)</option></select>
+      <p id="batchStatus" class="small">Ready</p>
+      <p class="small" id="bridgeStatus">Checking bridge…</p>
+      <details class="more"><summary>Response times</summary><p class="small">After an on/off command the app checks the reported state about 3 seconds later. Times include network delays.</p><p id="actionTiming" class="small"></p><pre id="latencyDetails">No requests yet.</pre></details>
+      <details class="more"><summary>Sunrise automation details</summary><p class="small">Runs in Cloudflare, even with this page closed. Only lights that Night Light turned on are switched off, 15 minutes after Glen Ellyn sunrise.</p><button type="button" class="btn" onclick="loadSunriseStatus()">Refresh automation status</button></details>
+    </div>
+    <p class="small" style="text-align:center">New look preview · works with the same lights and settings as the <a href="../" style="color:var(--muted)">classic page</a></p>
+  </div>
+</div>
+<script>
+const defaults=[[46,41],[192,54],[99,63],[24,83],[69,102],[190,117],[110,156],[27,173],[185,178],[111,212],[27,241],[185,239]].map(([x,y])=>[x/249*100,y/308*100]);let positions;try{positions=JSON.parse(localStorage.getItem('luma-positions-v2'))||defaults.map(a=>[...a]);if(positions.length!==12)throw 0}catch{positions=defaults.map(a=>[...a])}const selected=new Set(),lights=Array.from({length:12},()=>({color:'#ffbc72',brightness:80,power:0,kelvin:3000,mode:'color'}));let brightness=80,editing=false,sweeping=false,sweepActive=false,busy=false;const liveStates=Array(12).fill(null),liveBrightness=Array(12).fill(undefined);let statusLoading=false;const palette=['#ffffff','#ffbc72','#ff0000','#ff66a8','#a855f7','#4263ff','#20c6f4','#008000','#355E3B','#ffe348'];function selectGroup(a,b){selected.clear();for(let i=a;i<b;i++)selected.add(i);draw();syncMarkerChoice()}function toggleEdit(){editing=!editing;if(editing&&sweeping)toggleSweep();document.getElementById('floor').classList.toggle('move',editing);document.getElementById('moveMarkersBtn').textContent='Move dots: '+(editing?'On (drag dots on the plan)':'Off');if(editing)closeSheet('settingsSheet');draw()}function toggleSweep(){sweeping=!sweeping;if(sweeping&&editing)toggleEdit();const sb=document.getElementById('sweepBtn');sb.classList.toggle('active',sweeping);sb.setAttribute('aria-pressed',String(sweeping));document.getElementById('floor').classList.toggle('sweep',sweeping);document.getElementById('planHint').textContent=sweeping?'Drag a finger across lights':'Tap lights to pick them';draw()}// v5.1.4: stable, accessible light markers. Never destroy an active pointer target during a refresh.
+function toggleMarkerSelection(i){
+  if(sweeping||editing)return;
+  if(selected.has(i))selected.delete(i);else selected.add(i);
+  draw();syncMarkerChoice();
+}
+function createMarker(i){
+  const floor=document.getElementById('floor');
+  const b=document.createElement('button');
+  b.type='button';b.className='marker';b.dataset.markerIndex=String(i);
+  const orb=document.createElement('span');orb.className='orb';orb.textContent=i+1;
+  const pct=document.createElement('span');pct.className='pct';
+  b.append(orb,pct);
+  const pool=document.createElement('i');pool.className='pool';pool.dataset.poolIndex=String(i);
+  document.getElementById('pools').appendChild(pool);
+  b.addEventListener('pointerdown',e=>{
+    if(editing){
+      e.preventDefault();e.stopPropagation();
+      b.setPointerCapture(e.pointerId);b.classList.add('moving');
+      return;
+    }
+    if(sweeping)return; // Let the floor's existing sweep handler handle this gesture.
+    if(e.button!==0&&e.pointerType==='mouse')return;
+    e.preventDefault();e.stopPropagation();
+    toggleMarkerSelection(i);
+  });
+  b.addEventListener('pointermove',e=>{
+    if(!editing||!b.hasPointerCapture(e.pointerId))return;
+    const r=floor.getBoundingClientRect();
+    positions[i]=[
+      Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)),
+      Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100))
+    ];
+    b.style.left=positions[i][0]+'%';b.style.top=positions[i][1]+'%';
+  });
+  const endMove=e=>{
+    if(!b.hasPointerCapture(e.pointerId))return;
+    b.classList.remove('moving');
+    if(editing)localStorage.setItem('luma-positions-v2',JSON.stringify(positions));
+    b.releasePointerCapture(e.pointerId);
+  };
+  b.addEventListener('pointerup',endMove);
+  b.addEventListener('pointercancel',endMove);
+  // Native button keyboard activation remains available; pointer taps are handled above.
+  b.addEventListener('click',e=>{if(e.detail===0)toggleMarkerSelection(i)});
+  floor.appendChild(b);
+  return b;
+}
+function byId(id){return document.getElementById(id)}
+function draw(){
+  const floor=byId('floor');
+  positions.forEach(([x,y],i)=>{
+    const b=floor.querySelector('.marker[data-marker-index="'+i+'"]')||createMarker(i);
+    const on=liveStates[i]===true||(liveStates[i]===null&&lights[i].power===1);
+    const lightColor=lights[i].mode==='kelvin'?kelvinColor(lights[i].kelvin):lights[i].color;
+    b.className='marker'+(selected.has(i)?' selected':'')+(pairings[i]?' paired':' unpaired')+
+      (on?' on':'')+(liveStates[i]===null&&pairings[i]?' unknown':'');
+    b.style.left=x+'%';b.style.top=y+'%';
+    b.style.setProperty('--c',lightColor);
+    b.querySelector('.pct').textContent=liveBrightness[i]===null?'':lights[i].brightness+'%';
+    const pool=byId('pools').querySelector('[data-pool-index="'+i+'"]');
+    if(pool){pool.style.left=x+'%';pool.style.top=y+'%';pool.style.setProperty('--c',lightColor);
+      pool.style.opacity=on?String(.25+.55*Math.min(100,lights[i].brightness)/100):'0'}
+    b.setAttribute('aria-pressed',String(selected.has(i)));
+    b.setAttribute('aria-label',(i<6?'Kitchen':'Living room')+' light '+(i+1)+
+      (selected.has(i)?', picked':', not picked')+
+      (pairings[i]?', '+(liveStates[i]===true?'on':liveStates[i]===false?'off':'status unknown'):', not paired'));
+  });
+  const n=selected.size;
+  const rooms=[...selected].every(i=>i<6)&&n===6?'Kitchen':[...selected].every(i=>i>=6)&&n===6?'Living room':n===12?'Whole house':'';
+  byId('status').textContent=n?(rooms?rooms+' · ':'')+n+' light'+(n===1?'':'s')+' picked':'No lights picked';
+  byId('ctlHint').textContent=n?'':'Tap a light or a room';
+  byId('controls').classList.toggle('idle',!n);
+  byId('brightnessLabel').textContent=brightness+'%';
+  byId('brightness').value=brightness;
+  byId('brightness').style.setProperty('--p',brightness+'%');
+  byId('brightnessValue').textContent=brightness+'%';
+  // Room cards and house summary
+  const known=liveStates.filter(v=>v!==null).length;
+  [['kitchen',0,6,'roomKitchen'],['living',6,12,'roomLiving']].forEach(([key,a,z,card])=>{
+    let on=0,k=0;const dots=byId(key+'Dots');
+    if(dots.children.length!==6)dots.innerHTML='<i></i>'.repeat(6);
+    for(let i=a;i<z;i++){const d=dots.children[i-a];
+      d.className=liveStates[i]===true?'on':liveStates[i]===false?'':'unk';
+      d.style.setProperty('--c',lights[i].mode==='kelvin'?kelvinColor(lights[i].kelvin):lights[i].color);
+      if(liveStates[i]!==null)k++;if(liveStates[i]===true)on++}
+    byId(key+'Count').textContent=k?(on?on+' of 6 on':'All off'):'6 lights';
+    byId(card).classList.toggle('lit',on>0);
+  });
+  const onCount=liveStates.filter(v=>v===true).length;
+  byId('houseSummary').textContent=known?(onCount?onCount+' of 12 lights on':'All lights are off'):(localStorage.getItem('shagbark-session-v1')||byId('accessToken').value.trim()?'Checking lights…':'Not signed in · preview only');
+  byId('sumDot').classList.toggle('on',onCount>0);
+  document.querySelectorAll('#palette button').forEach(btn=>btn.classList.toggle('current',n>0&&[...selected].every(i=>lights[i].mode==='color'&&lights[i].color===btn.dataset.color)));
+}
+// Approximate on-screen tint for a white temperature (display only).
+function kelvinColor(k){const t=(Math.max(2000,Math.min(9000,k))-2000)/7000;
+  const mix=(a,b,f)=>Math.round(a+(b-a)*f);
+  const c=t<.43?[255,mix(176,246,t/.43),mix(96,232,t/.43)]:[mix(255,200,(t-.43)/.57),mix(246,220,(t-.43)/.57),255];
+  return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('')}
+function roomPower(a,b,v){selectGroup(a,b);applyCommand('powerSwitch',v)}
+function pickColor(c){
+  if(!selected.size){commandFeedback('Pick a light or a room first.',true);return}
+  selected.forEach(i=>{lights[i].color=c;lights[i].mode='color'});draw();sendColor();
+}
+function openSheet(id){const el=byId(id);el.classList.add('open');el.setAttribute('aria-hidden','false');document.body.style.overflow='hidden'}
+function closeSheet(id){const el=byId(id);el.classList.remove('open');el.setAttribute('aria-hidden','true');if(!document.querySelector('.sheet.open'))document.body.style.overflow=''}
+function showWelcome(){closeSheet('settingsSheet');byId('welcome').classList.remove('hidden');setTimeout(()=>byId('householdPassword').focus(),50)}
+function skipWelcome(){sessionStorage.setItem('luma-v2-skip-login','1');byId('welcome').classList.add('hidden')}
+(function greet(){const h=new Date().getHours();byId('hello').textContent=h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening'})();
+function updateKelvinValue(){document.getElementById('kelvinValue').textContent=document.getElementById('kelvin').value+' K'}
+function preset(s){lights.forEach((l,i)=>{l.color=s==='warm'?'#ffbc72':palette[(i%6)+2];l.mode='color';l.power=1});draw();$('sceneStatus').textContent='Preset preview only. Select lights and use Apply selected color, or save a scene to recall later.'}
+function resetPositions(){positions=defaults.map(a=>[...a]);localStorage.removeItem('luma-positions-v2');draw()}const colorNames={'#ffffff':'White','#ffbc72':'Warm white','#ff0000':'Red','#ff66a8':'Pink','#a855f7':'Purple','#4263ff':'Blue','#20c6f4':'Sky blue','#008000':'Green','#355E3B':'Hunter green','#ffe348':'Yellow'};
+document.getElementById('palette').innerHTML=palette.map(c=>`<button type="button" style="--c:${c}" data-color="${c}" aria-label="${colorNames[c]||c}" onclick="pickColor('${c}')"></button>`).join('');
+// Bridge configuration and fixture mapping are per-browser, never committed to GitHub.
+const bridgeUrlKey='luma-worker-url-v1',tokenKey='luma-worker-token-v1',pairKey='luma-device-pairings-v1';
+let pairings={};try{pairings=JSON.parse(localStorage.getItem(pairKey)||'{}')}catch{}
+let devices=[];
+const $=id=>document.getElementById(id);
+$('workerUrl').value=localStorage.getItem(bridgeUrlKey)||'https://luma-govee-bridge.mark5467.workers.dev';
+$('accessToken').value=localStorage.getItem(tokenKey)||'';
+function report(msg,error=false){$('connStatus').textContent=msg;$('connStatus').className='small '+(error?'warn':'ok')}
+function base(){const raw=$('workerUrl').value.trim().replace(/\/$/,'');const u=new URL(raw);if(u.protocol!=='https:')throw Error('Worker URL must use HTTPS');return u.origin}
+// Local diagnostics only. A successful HTTP reply is not a measurement of bulb actuation.
+let fastOrigin='', batchOrigin='', revision=0, statusTimer=null, statusPending=false, sliderDirty=false;
+const recentCalls=[];
+let pendingPowerCheck=null;
+function compareReportedPower(states){
+  const check=pendingPowerCheck;
+  if(!check||check.stamp!==revision)return;
+  pendingPowerCheck=null;
+  const missing=[];
+  for(const job of check.jobs){
+    const state=states[job.device];
+    if(state?.online!==true||state.power!==Boolean(job.value))missing.push(job.marker+1);
+  }
+  const n=check.jobs.length;
+  const text=(n-missing.length)+'/'+n+' reported '+(check.jobs[0].value?'ON':'OFF')+' at '+elapsedText(Date.now()-check.start)+
+    (missing.length?' · Check '+missing.join(', '):'');
+  $('actionTiming').textContent+=' · '+text;
+  commandFeedback($('commandFeedback').textContent+' · '+text,check.warn||!!missing.length);
+}
+const elapsedText=ms=>ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(2)+' s';
+let toastTimer=null;
+function commandFeedback(msg,warning=false){
+  const el=$('commandFeedback'),toast=$('toast');
+  el.textContent=msg;
+  clearTimeout(toastTimer);
+  if(!msg){toast.classList.remove('show');return}
+  const working=busy&&!warning&&!/accepted by cloud in|reported/.test(msg);
+  toast.className='toast show'+(warning?' warn':'')+(working?' busy':'');
+  $('toastIcon').textContent=working?'':warning?'!':'✓';
+  if(!working)toastTimer=setTimeout(()=>toast.classList.remove('show'),warning?7000:4000);
+}
+// v5.4: a Worker that answers batch:true takes a whole action in one request.
+function batchReady(){try{return deliveryMode!=='sequential'&&!!batchOrigin&&batchOrigin===base()}catch{return false}}
+function deliveryWidth(){
+  if(deliveryMode==='sequential')return 1;
+  return fastOrigin&&fastOrigin===base()?6:3;
+}
+function deliveryDescription(){
+  if(batchReady())return 'One request · all lights at once';
+  return deliveryMode==='sequential'?'Sequential delivery':'Parallel delivery · up to '+deliveryWidth()+' lights';
+}
+function noteRequest(path,ms,result,error){
+  if(!['/devices','/control','/status','/batch'].includes(path))return;
+  if(result&&typeof result==='object'&&!error&&path!=='/control'&&path!=='/batch'){
+    const prior=deliveryDescription();
+    fastOrigin=result.fastControl===true?base():'';
+    batchOrigin=result.batch===true?base():'';
+    if($('batchStatus').textContent===prior)$('batchStatus').textContent=deliveryDescription();
+    $('bridgeStatus').textContent=batchOrigin?'Batch bridge · whole action in one request':fastOrigin?'Optimized bridge · up to 6 parallel lights':'Standard bridge · up to 3 parallel lights';
+  }
+  const t=result?.timings;
+  const stats=[['list',t?.inventoryMs],['auth',t?.authMs],['control',t?.controlMs],['state',t?.stateMs],['bridge',t?.totalMs]]
+     .filter(([,v])=>Number.isFinite(v)).map(([k,v])=>k+' '+elapsedText(v));
+  const source=['memory','shared','fresh','direct'].includes(t?.inventorySource)?' ('+t.inventorySource+')':'';
+  if(Number.isFinite(t?.inventoryMs))stats[0]+=source;
+  const item={time:new Date().toLocaleTimeString(),path,ms,error,stats};
+  recentCalls.unshift(item);
+  if(recentCalls.length>16)recentCalls.pop();
+  $('latencyDetails').textContent=recentCalls.map(r=>r.time+'  '+r.path.slice(1)+' '+elapsedText(r.ms)+(r.error?'  '+r.error:'')+(r.stats.length?'\n'+r.stats.join(' · '):'')).join('\n');
+}
+async function fetchJSON(url,options,timeoutMs,path){
+  const timerStart=Date.now(),controller=new AbortController();
+  let data,issue='';
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetch(url,{...options,signal:controller.signal});
+    data=await response.json();
+    if(!response.ok||!data||data.error){
+      const limited=['/devices','/status','/control','/batch'].includes(path)&&(response.status===429||/\b429\b/.test(data?.error||''));
+      issue=limited?'429':response.status===504?'timeout':'HTTP '+response.status;
+      const failure=new Error(limited?'Govee rate limit. Wait before trying again.':data?.error||'HTTP '+response.status);
+      failure.rateLimited=limited;
+      throw failure;
+    }
+    return data;
+  }catch(e){
+    if(controller.signal.aborted||e.name==='AbortError'){
+      issue='timeout';
+      throw Error(path==='/control'||path==='/batch'?'No confirmation. Check the light before sending again.':'Request timed out');
+    }
+    if(!issue)issue='request failed';
+    throw e;
+  }finally{
+    clearTimeout(timer);
+    noteRequest(path,Date.now()-timerStart,data,issue);
+  }
+}
+async function api(path,body){
+  const token=cloudToken()||$('accessToken').value.trim();
+  if(!token)throw Error('Sign in to Household Sync first');
+  const options={method:body?'POST':'GET',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined};
+  // The Worker gives each Govee call 6 s; a batch runs up to 4 steps per light in order.
+  return fetchJSON(base()+path,options,path==='/status'||path==='/batch'?26000:15000,path);
+}
+async function connect(){
+  try{
+    report('Connecting…');
+    const r=await api('/devices');
+    devices=r.devices||[];
+    localStorage.setItem(bridgeUrlKey,base());
+    localStorage.setItem(tokenKey,$('accessToken').value.trim());
+    fillDevices();
+    report('Connected · '+devices.length+' H601A fixtures found');
+    draw();
+  }catch(e){report(e.message,true)}
+  finally{if(Object.keys(pairings).length)scheduleRefresh(0)}
+}
+function disconnect(){resetLiveStatus();fastOrigin='';batchOrigin='';localStorage.removeItem(tokenKey);$('accessToken').value='';devices=[];liveStates.fill(null);fillDevices();draw();report('Access token forgotten from this browser')}
+function fillDevices(){const old=$('deviceChoice').value;$('deviceChoice').replaceChildren();for(const d of devices){const opt=document.createElement('option');opt.value=d.device;opt.textContent=d.deviceName+' · '+d.device.slice(-6);$('deviceChoice').append(opt)}if(devices.some(d=>d.device===old))$('deviceChoice').value=old;syncMarkerChoice()}
+function syncMarkerChoice(){const i=selected.size===1?[...selected][0]:+$('markerChoice').value||0;$('markerChoice').value=i;const device=pairings[i];if(device&&devices.some(d=>d.device===device))$('deviceChoice').value=device;$('pairStatus').textContent='Marker '+(i+1)+': '+(devices.find(d=>d.device===device)?.deviceName|| (device?'paired (connect to identify)':'not paired'))}
+function chooseMarker(){const i=+$('markerChoice').value;selected.clear();selected.add(i);syncMarkerChoice();draw()}
+function pair(){if(busy)return report('Wait for the current command.',true);if(!devices.length)return report('Connect to the Worker first',true);const i=+$('markerChoice').value;const id=$('deviceChoice').value;if(!id)return report('Choose a physical fixture',true);const other=Object.keys(pairings).find(k=>+k!==i&&pairings[k]===id);if(other!==undefined)return report('This device is already paired with marker '+(+other+1),true);pairings[i]=id;resetLiveStatus();localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw();report('Paired marker '+(i+1))}
+function unpair(){if(busy)return report('Wait for the current command.',true);resetLiveStatus();liveStates[+$('markerChoice').value]=null;delete pairings[+$('markerChoice').value];localStorage.setItem(pairKey,JSON.stringify(pairings));syncMarkerChoice();draw()}
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const deliveryKey='luma-delivery-v4';
+let deliveryMode=localStorage.getItem(deliveryKey)==='sequential'?'sequential':'batch';
+function setDeliveryMode(mode){
+  deliveryMode=mode==='sequential'?'sequential':'batch';
+  localStorage.setItem(deliveryKey,deliveryMode);
+  $('deliveryMode').value=deliveryMode;
+  $('batchStatus').textContent=deliveryDescription();
+}
+setDeliveryMode(deliveryMode);
+
+// Keep per-device ordering. Reserve slots at dispatch, so idle time counts toward the limits.
+const accountStarts=[],deviceStarts=new Map();
+let limitedUntil=0,trackingWarning=false;
+async function sendControl(device,instance,value){
+  let starts=deviceStarts.get(device);
+  if(!starts){starts=[];deviceStarts.set(device,starts)}
+  for(;;){
+    const now=Date.now();
+    if(now<limitedUntil)throw Error('Govee rate limit. Wait before trying again.');
+    for(const q of [starts,accountStarts])while(q.length&&(q[0]<=now-1000||q[0]>now))q.shift();
+    const wait=Math.max(0,accountStarts.length>=12?accountStarts[0]+1000-now:0,
+      starts.length>=2?starts[0]+1000-now:0,starts.length?starts[starts.length-1]+250-now:0);
+    if(wait){await pause(wait);continue}
+    starts.push(now);accountStarts.push(now);break;
+  }
+  try{
+    const result=await api('/control',{device,instance,value});
+    if(result.ok!==true)throw Error('Unconfirmed command');
+    if(result.trackingWarning){
+      trackingWarning=true;
+      $('sunriseStatus').textContent='A manually changed light may still be tracked for sunrise shutoff. Refresh to check.';
+    }
+  }catch(e){
+    if(e.rateLimited)limitedUntil=Date.now()+5000;
+    throw e; // A device may already have acted. Never replay a write automatically.
+  }
+}
+function startAction(){
+  busy=true;trackingWarning=false;pendingPowerCheck=null;
+  revision++;
+  clearTimeout(statusTimer);
+  $('refreshState').disabled=true;
+  $('stateStatus').textContent='Updating lights…';
+  $('deliveryMode').disabled=true;
+  commandFeedback('Sending…');
+}
+function finishAction(){
+  if(trackingWarning)commandFeedback($('commandFeedback').textContent+' · Check sunrise tracking.',true);
+  busy=false;
+  $('deliveryMode').disabled=false;
+  $('refreshState').disabled=statusLoading;
+  $('stateStatus').textContent='Waiting for status…';
+  draw();
+  // Govee's reported state trails the light by a second or two.
+  scheduleRefresh(Math.max(3000,limitedUntil-Date.now()));
+}
+async function blink(){
+  if(busy)return commandFeedback('Another command is still running.',true);
+  const id=$('deviceChoice').value;
+  if(!id)return report('Select a fixture first',true);
+  startAction();
+  try{
+    commandFeedback('Testing fixture…');
+    await sendControl(id,'powerSwitch',0);
+    await pause(800);
+    await sendControl(id,'powerSwitch',1);
+    commandFeedback('Blink sent. Check the fixture.');
+  }catch(e){commandFeedback('Blink interrupted. '+e.message,true)}
+  finally{finishAction()}
+}
+// Always start the next waiting fixture when a slot opens, independent of other responses.
+async function runFixtureJobs(jobs,onSuccess,onProgress){
+  const failures=[],started=Date.now();
+  let next=0,done=0,first=null;
+  const width=Math.min(deliveryWidth(),jobs.length);
+  const lane=async()=>{
+    while(next<jobs.length){
+      const job=jobs[next++];
+      try{
+        await job.run();
+        if(first===null)first=Date.now()-started;
+        done++;
+        onSuccess(job);
+      }catch(e){
+        failures.push({marker:job.marker,error:e.message||'Request failed'});
+      }
+      onProgress(done,failures);
+    }
+  };
+  await Promise.all(Array.from({length:width},lane));
+  const elapsed=Date.now()-started;
+  const message=done+'/'+jobs.length+' accepted by cloud in '+elapsedText(elapsed);
+  const missed=failures.length?' · Check '+failures.map(f=>f.marker+1).join(', ')+
+    (failures.some(f=>/rate limit/i.test(f.error))?' · Govee rate limit':' · No automatic retry'):'';
+  $('batchStatus').textContent=message+missed;
+  $('actionTiming').textContent=deliveryDescription()+' · '+message+(first===null?'':' · first fixture '+elapsedText(first));
+  commandFeedback(message+missed,failures.length>0);
+  return {done,failures,elapsed};
+}
+// v5.4: send every fixture's steps in one /batch request. Same result shape as runFixtureJobs.
+// Never retried automatically: a light may already have acted.
+async function runBatch(jobs,onSuccess,onProgress,keepTracking=false){
+  const failures=[],started=Date.now();
+  let done=0;
+  const now=Date.now();
+  if(now<limitedUntil){
+    for(const job of jobs)failures.push({marker:job.marker,error:'Govee rate limit. Wait before trying again.'});
+  }else{
+    try{
+      const response=await api('/batch',{commands:jobs.map(j=>({device:j.device,steps:j.steps})),keepTracking});
+      const results=response.results||{};
+      for(const job of jobs){
+        const r=results[job.device];
+        if(r?.ok===true){done++;onSuccess(job)}
+        else failures.push({marker:job.marker,error:r?.error||'No result for this light'});
+      }
+      if(failures.some(f=>/\b429\b|rate limit/i.test(f.error)))limitedUntil=Date.now()+5000;
+    }catch(e){
+      if(e.rateLimited)limitedUntil=Date.now()+5000;
+      for(const job of jobs)failures.push({marker:job.marker,error:e.message||'Request failed'});
+    }
+  }
+  onProgress(done,failures);
+  const elapsed=Date.now()-started;
+  const message=done+'/'+jobs.length+' accepted by cloud in '+elapsedText(elapsed);
+  const missed=failures.length?' · Check '+failures.map(f=>f.marker+1).join(', ')+
+    (failures.some(f=>/rate limit|\b429\b/i.test(f.error))?' · Govee rate limit':' · No automatic retry'):'';
+  $('batchStatus').textContent=message+missed;
+  $('actionTiming').textContent=deliveryDescription()+' · '+message;
+  commandFeedback(message+missed,failures.length>0);
+  return {done,failures,elapsed};
+}
+async function applyCommand(instance,valueFn){
+  if(busy)return commandFeedback('Another command is still running.',true);
+  if(!selected.size)return commandFeedback('Select at least one light.',true);
+  const indexes=[...selected].sort((a,b)=>a-b);
+  const targets=indexes.map(i=>pairings[i]);
+  if(targets.some(id=>!id)||new Set(targets).size!==targets.length)return commandFeedback('Check the selected light pairings.',true);
+  const jobs=indexes.map((marker,k)=>{
+    const device=targets[k],value=typeof valueFn==='function'?valueFn(marker):valueFn;
+    return {marker,value,device,steps:[{instance,value}],run:()=>sendControl(device,instance,value)};
+  });
+  startAction();
+  try{
+    const start=Date.now(),accepted=[];
+    const outcome=await (batchReady()?runBatch:runFixtureJobs)(jobs,job=>{
+      const i=job.marker,value=job.value;
+      if(pairings[i]!==job.device)return;
+      if(instance==='powerSwitch'){accepted.push(job);lights[i].power=value;liveStates[i]=Boolean(value)}
+      if(instance==='brightness'){lights[i].brightness=value;liveBrightness[i]=value}
+      if(instance==='colorRgb'){lights[i].color='#'+Number(value).toString(16).padStart(6,'0');lights[i].mode='color';lights[i].power=1}
+      if(instance==='colorTemperatureK'){lights[i].kelvin=value;lights[i].mode='kelvin';lights[i].power=1}
+      draw();
+    },(done,failures)=>commandFeedback(done+'/'+jobs.length+' accepted by cloud'+(failures.length?' · '+failures.length+' failed':'')));
+    if(accepted.length)pendingPowerCheck={stamp:revision,start,jobs:accepted,warn:trackingWarning||outcome.failures.length>0};
+    if(outcome.failures.length)report($('batchStatus').textContent,true);
+    else report('Sent '+instance+' to '+outcome.done+' light(s)');
+    if(instance==='brightness'&&brightness===jobs[0].value)sliderDirty=false;
+  }catch(e){commandFeedback('Command interrupted. '+e.message,true)}
+  finally{finishAction()}
+}
+function sendBrightness(){applyCommand('brightness',brightness)}
+function sendColor(){applyCommand('colorRgb',i=>parseInt(lights[i].color.slice(1),16))}
+for(let i=0;i<12;i++){const opt=document.createElement('option');opt.value=i;opt.textContent=(i<6?'Kitchen ':'Living room ')+(i+1);$('markerChoice').append(opt)}
+function exportLumaConfig(){
+  const config={format:'luma-studio-config',version:1,exportedAt:new Date().toISOString(),pairings,positions,scenes:readScenes(),lightStates:lights};
+  const blob=new Blob([JSON.stringify(config,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download='luma-studio-config.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  document.getElementById('configStatus').textContent='Configuration exported. Transfer the JSON file to your iPhone using AirDrop, iCloud Drive, or Files.';
+}
+async function importLumaConfig(event){
+  const input=event.target;const file=input.files&&input.files[0];if(!file)return;
+  const status=document.getElementById('configStatus');
+  try{
+    if(file.size>100000)throw Error('Configuration file is unexpectedly large');
+    const config=JSON.parse(await file.text());
+    if(config.format!=='luma-studio-config'||config.version!==1)throw Error('Not a supported Luma Studio configuration');
+    const p=config.positions;
+    if(!Array.isArray(p)||p.length!==12||!p.every(v=>Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100)))throw Error('Invalid marker positions');
+    const pairs=config.pairings;
+    if(!pairs||typeof pairs!=='object'||Array.isArray(pairs)||Object.keys(pairs).some(k=>!/^(?:[0-9]|1[01])$/.test(k)||typeof pairs[k]!=='string'||pairs[k].length>200)||new Set(Object.values(pairs)).size!==Object.keys(pairs).length)throw Error('Invalid device pairings');
+    if(!confirm('Replace this browser’s current light pairings and marker positions with the imported configuration?'))return;
+    positions=p.map(v=>[...v]);pairings={...pairs};if(Array.isArray(config.scenes)&&config.scenes.length<=30){const valid=config.scenes.every(validScene);if(!valid)throw Error('Invalid scene data');localStorage.setItem('luma-scenes-v3',JSON.stringify(config.scenes))}if(Array.isArray(config.lightStates)&&config.lightStates.length===12){config.lightStates.forEach((l,i)=>{if(validLight(l))Object.assign(lights[i],l)})}
+    localStorage.setItem('luma-positions-v2',JSON.stringify(positions));localStorage.setItem(pairKey,JSON.stringify(pairings));
+    resetLiveStatus();syncMarkerChoice();draw();renderScenes();
+    status.textContent='Imported '+Object.keys(pairings).length+' pairings and 12 marker positions. Connect to the Worker to control lights.';
+  }catch(e){status.textContent='Import failed: '+e.message}finally{input.value=''}
+}
+
+// Scene data and marker pairings remain local to each browser. No secrets in exports.
+const scenesKey='luma-scenes-v3';
+function validLight(l){return !!l&&typeof l==='object'&&/^#[0-9a-fA-F]{6}$/.test(l.color)&&Number.isInteger(l.brightness)&&l.brightness>=1&&l.brightness<=100&&(l.power===0||l.power===1)&&Number.isInteger(l.kelvin)&&l.kelvin>=2000&&l.kelvin<=9000&&['color','kelvin'].includes(l.mode)}
+function validScene(s){return !!s&&typeof s.name==='string'&&s.name.length<=45&&Array.isArray(s.lights)&&s.lights.length===12&&s.lights.every(validLight)}
+function readScenes(){try{const a=JSON.parse(localStorage.getItem(scenesKey)||'[]');return Array.isArray(a)?a.filter(validScene).slice(0,30):[]}catch{return []}}
+function saveNamedScene(){const name=$('sceneName').value.trim();if(!name){$('sceneStatus').textContent='Enter a scene name first';return}const scenes=readScenes();const snapshot={name,lights:lights.map(l=>({...l}))};const existing=scenes.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());if(existing>=0){if(!confirm('Replace the existing scene named '+name+'?'))return;scenes[existing]=snapshot}else{if(scenes.length>=30){$('sceneStatus').textContent='Maximum 30 scenes';return}scenes.push(snapshot)}localStorage.setItem(scenesKey,JSON.stringify(scenes));$('sceneName').value='';$('sceneStatus').textContent='Saved '+name+' locally; syncing…';renderScenes();sceneChanged()}
+function deleteScene(i){const scenes=readScenes();if(!scenes[i]||!confirm('Delete scene '+scenes[i].name+'?'))return;scenes.splice(i,1);localStorage.setItem(scenesKey,JSON.stringify(scenes));renderScenes();sceneChanged()}
+function renderScenes(){const host=$('sceneList');host.replaceChildren();readScenes().forEach((s,i)=>{const row=document.createElement('div');row.className='scene-item';const name=document.createElement('span');name.textContent=s.name;const preview=document.createElement('button');preview.textContent='Preview';preview.onclick=()=>{s.lights.forEach((l,j)=>Object.assign(lights[j],l));brightness=s.lights[0].brightness;draw();$('sceneStatus').textContent='Previewed '+s.name+' (not sent to fixtures)'};const apply=document.createElement('button');apply.textContent='Apply';apply.onclick=()=>recallScene(i);const del=document.createElement('button');del.textContent='×';del.setAttribute('aria-label','Delete '+s.name);del.onclick=()=>deleteScene(i);row.append(name,preview,apply,del);host.append(row)});if(!host.children.length){const p=document.createElement('p');p.className='small';p.textContent='No scenes saved yet.';host.append(p)}
+  const tiles=$('sceneTiles');tiles.replaceChildren();
+  readScenes().forEach((s,i)=>{if(s.name.trim().toLowerCase()==='night light')return;
+    const b=document.createElement('button');b.type='button';b.className='scene-tile';
+    const stops=s.lights.map(l=>!l.power?'#232a39':l.mode==='kelvin'?kelvinColor(l.kelvin):l.color);
+    const strip=document.createElement('span');strip.className='strip';strip.style.setProperty('--g','linear-gradient(90deg,'+stops.join(',')+')');
+    const name=document.createElement('strong');name.textContent=s.name;
+    b.append(strip,name);b.setAttribute('aria-label','Apply scene '+s.name);b.onclick=()=>recallScene(i);tiles.append(b)});
+  if(!tiles.children.length){const p=document.createElement('p');p.className='empty';p.style.gridColumn='1/-1';p.textContent='Save more scenes with Edit.';tiles.append(p)}}
+function activateNightLight(){
+  const index=readScenes().findIndex(s=>s.name.trim().toLowerCase()==='night light');
+  if(index<0){$('sceneStatus').textContent='Night Light scene not found. Check Custom Scenes or wait for scene sync.';openSheet('scenesSheet');return;}
+  recallScene(index,true);
+}
+async function recallScene(i,skipConfirm=false){
+  if(busy)return commandFeedback('Another command is still running.',true);
+  const scene=readScenes()[i];if(!scene)return;
+  const devices=scene.lights.map((_,j)=>pairings[j]);
+  if(devices.some(d=>!d)||new Set(devices).size!==12)return commandFeedback('Check the 12 fixture pairings first.',true);
+  if(!cloudToken()&&!$('accessToken').value.trim())return commandFeedback('Sign in to Household Sync first.',true);
+  if(!skipConfirm&&!confirm('Apply scene '+scene.name+' to all 12 physical lights?'))return;
+  startAction();
+  try{
+    const sceneSteps=l=>!l.power?[{instance:'powerSwitch',value:0}]:[{instance:'powerSwitch',value:1},{instance:'brightness',value:l.brightness},
+      l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:parseInt(l.color.slice(1),16)}];
+    const isNight=scene.name.trim().toLowerCase()==='night light';
+    const jobs=scene.lights.map((l,j)=>({marker:j,device:devices[j],steps:sceneSteps(l),run:async()=>{
+      const device=devices[j];
+      await sendControl(device,'powerSwitch',l.power);
+      if(!l.power)return;
+      await sendControl(device,'brightness',l.brightness);
+      if(l.mode==='kelvin')await sendControl(device,'colorTemperatureK',l.kelvin);
+      else await sendControl(device,'colorRgb',parseInt(l.color.slice(1),16));
+    }}));
+    // Night Light replaces the sunrise list itself below, so the batch must not untrack it afterwards.
+    const outcome=await (batchReady()?(a,b,c)=>runBatch(a,b,c,isNight):runFixtureJobs)(jobs,job=>{
+      const j=job.marker,l=scene.lights[j];
+      if(pairings[j]!==devices[j])return;
+      Object.assign(lights[j],l);
+      liveStates[j]=Boolean(l.power);
+      if(l.power)liveBrightness[j]=l.brightness;
+      draw();
+    },(done,failures)=>{
+      const msg='Applying '+scene.name+' · '+done+'/12 accepted by cloud'+(failures.length?' · '+failures.length+' failed':'');
+      $('sceneStatus').textContent=msg;
+      commandFeedback(msg,!!failures.length);
+    });
+    $('sceneStatus').textContent=scene.name+' · '+$('batchStatus').textContent;
+    if(isNight){
+      const failed=new Set(outcome.failures.map(f=>f.marker));
+      const tracked=devices.filter((_,j)=>scene.lights[j].power===1&&!failed.has(j));
+      try{await cloudRequest('/automation/night-activated','POST',{devices:tracked})}
+      catch(e){
+        const msg='Sunrise shutoff tracking could not be confirmed.';
+        $('sceneStatus').textContent+=' · '+msg;
+        commandFeedback($('batchStatus').textContent+' · '+msg,true);
+      }
+    }
+  }catch(e){commandFeedback('Scene interrupted. '+e.message,true)}
+  finally{finishAction()}
+}
+// Drag across markers while Sweep select is enabled. Standard tap-to-toggle remains available.
+const floorElement=$('floor');
+floorElement.addEventListener('pointerdown',e=>{if(!sweeping||editing)return;sweepActive=true;selected.clear();floorElement.setPointerCapture(e.pointerId);sweepAt(e.clientX,e.clientY)});
+floorElement.addEventListener('pointermove',e=>{if(sweepActive)sweepAt(e.clientX,e.clientY)});
+function sweepAt(clientX,clientY){const r=floorElement.getBoundingClientRect();const x=(clientX-r.left)/r.width*100,y=(clientY-r.top)/r.height*100;positions.forEach(([px,py],i)=>{const radius=5;if(Math.hypot((px-x)*r.width/100,(py-y)*r.height/100)<Math.max(20,r.width*.055))selected.add(i)});floorElement.querySelectorAll('.marker').forEach((m,i)=>m.classList.toggle('selected',selected.has(i)));$('status').textContent=selected.size+' lights selected'}
+function finishSweep(){if(sweepActive){sweepActive=false;draw();syncMarkerChoice()}}
+floorElement.addEventListener('pointerup',finishSweep);floorElement.addEventListener('pointercancel',finishSweep);
+// Prevent page scroll during intentional sweep gestures only.
+floorElement.addEventListener('touchmove',e=>{if(sweeping&&sweepActive)e.preventDefault()},{passive:false});
+// Schedule relative to request start. Stop while hidden. Only one status request at a time.
+function scheduleRefresh(delay){
+  clearTimeout(statusTimer);
+  if(document.hidden||busy)return;
+  statusTimer=setTimeout(()=>refreshStates(false),delay);
+}
+async function refreshStates(force=false){
+  if(busy||(!force&&document.hidden))return;
+  if(statusLoading){statusPending=true;return}
+  if(!cloudToken()&&!$('accessToken').value.trim()){$('stateStatus').textContent='Sign in to refresh light status';return}
+  const keys={...pairings},ids=[...new Set(Object.values(keys).filter(Boolean))];
+  if(!ids.length){$('stateStatus').textContent='No paired fixtures';return}
+  clearTimeout(statusTimer);
+  const started=Date.now(),stamp=revision;
+  statusLoading=true;
+  statusPending=false;
+  $('refreshState').disabled=true;
+  $('stateStatus').textContent='Checking lights…';
+  try{
+    const response=await api('/status',{devices:ids});
+    // A command issued while this read was in flight always wins.
+    if(stamp!==revision||busy)return;
+    const states=response.states||{};
+    compareReportedPower(states);
+    let known=0,measured=0,failed=0;
+    for(let i=0;i<12;i++){
+      if(keys[i]!==pairings[i])continue;
+      const state=states[keys[i]];
+      const online=state?.online===true;
+      if(keys[i]&&(!state||state.error))failed++;
+      liveStates[i]=online&&typeof state?.power==='boolean'?state.power:null;
+      if(liveStates[i]!==null){lights[i].power=Number(liveStates[i]);known++}
+      liveBrightness[i]=online&&Number.isInteger(state.brightness)&&state.brightness>=1&&state.brightness<=100?state.brightness:null;
+      if(liveBrightness[i]!==null){lights[i].brightness=liveBrightness[i];measured++}
+    }
+    if(!sliderDirty&&selected.size===1){
+      const i=[...selected][0];
+      if(Number.isInteger(liveBrightness[i]))brightness=liveBrightness[i];
+    }
+    draw();
+    $('stateStatus').textContent=known+'/'+ids.length+' power · '+measured+'/'+ids.length+' brightness · '+elapsedText(Date.now()-started)+' · '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+(failed?' · '+failed+' unavailable':'');
+  }catch(e){
+    if(stamp!==revision||busy)return;
+    $('stateStatus').textContent='Status unavailable. '+e.message;
+    liveStates.fill(null);liveBrightness.fill(null);draw();
+  }finally{
+    statusLoading=false;
+    $('refreshState').disabled=busy;
+    if(!busy&&!document.hidden){
+      if(statusPending)scheduleRefresh(0);
+      // v5.4: every 2 minutes instead of 30 s; each check costs 12 Govee reads.
+      else if(stamp===revision)scheduleRefresh(Math.max(1000,120000-(Date.now()-started)));
+    }
+  }
+}
+function resetLiveStatus(){
+  pendingPowerCheck=null;
+  commandFeedback('');
+  revision++;
+  liveStates.fill(null);liveBrightness.fill(null);
+  if(!busy)scheduleRefresh(0);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)clearTimeout(statusTimer);
+  else if(statusLoading)statusPending=true;
+  else scheduleRefresh(0);
+});
+renderScenes();
+
+syncMarkerChoice();draw();
+
+draw();
+
+
+// v4.7: scene-only sync. The Worker enforces compare-and-swap version checks.
+// A failed or conflicting write never replaces the local scene collection.
+let sceneVersion=null,scenePending=false,sceneBusy=false,sceneTimer=null,sceneLastSynced='';
+function sceneFingerprint(items){return JSON.stringify(items)}
+function sceneMessage(msg){if(!busy)$('sceneStatus').textContent=msg}
+async function sceneInit(){
+ if(!cloudToken()||sceneBusy)return;
+ sceneBusy=true;
+ try{
+  const result=await cloudRequest('/scenes');
+  if(!Array.isArray(result.scenes)||!result.scenes.every(validScene))throw Error('Invalid cloud scenes');
+  sceneVersion=result.version;
+  const local=readScenes(),remote=result.scenes;
+  if(scenePending){sceneBusy=false;await scenePush();return;}
+  if(sceneVersion===0&&local.length){scenePending=true;sceneBusy=false;await scenePush();return;}
+  if(sceneFingerprint(local)!==sceneFingerprint(remote)){
+   localStorage.setItem(scenesKey,JSON.stringify(remote));renderScenes();
+  }
+  sceneLastSynced=sceneFingerprint(remote);
+  sceneMessage('Scenes synchronized across household devices');
+ }catch(e){sceneMessage('Scenes remain local: '+e.message)}
+ finally{sceneBusy=false}
+}
+function sceneChanged(){scenePending=true;clearTimeout(sceneTimer);sceneTimer=setTimeout(scenePush,700)}
+async function scenePush(){
+ if(!cloudToken()){sceneMessage('Saved locally. Sign in to synchronize scenes.');return;}
+ if(sceneBusy){sceneTimer=setTimeout(scenePush,1200);return;}
+ sceneBusy=true;
+ try{
+  if(sceneVersion===null){
+   const current=await cloudRequest('/scenes');sceneVersion=current.version;
+   if(sceneVersion>0&&sceneFingerprint(current.scenes)!==sceneLastSynced){
+    sceneMessage('Cloud scenes changed on another device. Local edits kept; reload or export before resolving.');return;
+   }
+  }
+  const local=readScenes();
+  const result=await cloudRequest('/scenes','PUT',{version:sceneVersion,scenes:local});
+  sceneVersion=result.version;sceneLastSynced=sceneFingerprint(local);scenePending=false;
+  sceneMessage('Scenes saved and synchronized');
+ }catch(e){
+  if(/conflict|409|version/i.test(e.message))sceneVersion=null;
+  sceneMessage('Scene sync pending: '+e.message+'. Local scenes are safe.');
+ }finally{sceneBusy=false}
+}
+setInterval(()=>{if(!document.hidden&&cloudToken()&&!scenePending)sceneInit()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudToken()){if(scenePending)scenePush();else sceneInit()}});
+
+// v4.6: session-based household login and explicit, reversible first-time sync.
+// Do not persist the household password. Store the bearer session locally on this device.
+const cloudSessionKey='shagbark-session-v1';
+const cloudEndpoint='https://luma-govee-bridge.mark5467.workers.dev';
+function cloudToken(){return localStorage.getItem(cloudSessionKey)||''}
+function cloudNotice(message,isError=false){const el=document.getElementById('cloudMessage');el.textContent=message;el.style.color=isError?'#ffb0b0':'#c8d9ec'}
+function cloudUi(loggedIn){document.getElementById('cloudSignedOut').classList.toggle('hidden',loggedIn);document.getElementById('cloudSignedIn').classList.toggle('hidden',!loggedIn);
+ const skip=sessionStorage.getItem('luma-v2-skip-login')==='1'||!!document.getElementById('accessToken').value.trim();
+ document.getElementById('welcome').classList.toggle('hidden',loggedIn||skip);if(typeof draw==='function')try{draw()}catch{}}
+async function cloudRequest(path,method='GET',body=null,token=cloudToken()){
+ const options={method,headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{})},body:body===null?undefined:JSON.stringify(body)};
+ return fetchJSON(cloudEndpoint+path,options,15000,path);
+}
+async function cloudLogin(){
+ const input=document.getElementById('householdPassword');const button=document.getElementById('cloudSignIn');
+ if(!input.value){cloudNotice('Enter your household password.',true);return}
+ button.disabled=true;cloudNotice('Signing in…');
+ try{const result=await cloudRequest('/auth/login','POST',{password:input.value},'');
+ if(!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('Unexpected login response');
+ localStorage.setItem(cloudSessionKey,result.token);input.value='';cloudUi(true);
+ cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();
+ try{await connect()}catch{} // connect() reports its own errors; login remains valid.
+ }catch(e){cloudNotice('Login failed: '+e.message,true)}finally{button.disabled=false}
+}
+function cloudSnapshot(){return {format:'luma-studio-config',version:1,exportedAt:new Date().toISOString(),pairings:{...pairings},positions:positions.map(p=>[...p]),scenes:readScenes(),lightStates:lights.map(l=>({...l})),deliveryMode}}
+function cloudValidate(config){
+ if(!config||config.format!=='luma-studio-config'||config.version!==1)throw Error('Unsupported cloud configuration');
+ if(!Array.isArray(config.positions)||config.positions.length!==12||!config.positions.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=100)))throw Error('Invalid positions');
+ if(!config.pairings||typeof config.pairings!=='object'||Array.isArray(config.pairings)||Object.entries(config.pairings).some(([k,v])=>!/^(?:[0-9]|1[01])$/.test(k)||typeof v!=='string'||v.length>200)||new Set(Object.values(config.pairings)).size!==Object.keys(config.pairings).length)throw Error('Invalid pairings');
+ if(!Array.isArray(config.scenes)||config.scenes.length>30||!config.scenes.every(validScene))throw Error('Invalid scenes');
+ if(!Array.isArray(config.lightStates)||config.lightStates.length!==12||!config.lightStates.every(validLight))throw Error('Invalid light states');
+}
+async function cloudUpload(){
+ try{const existing=await cloudRequest('/settings');
+ const msg=existing.exists?'Shared settings ALREADY EXIST. Replacing them will affect other devices. Continue?':'No shared configuration exists yet. Upload this browser\'s pairings, scenes and positions to the household database?';
+ if(!confirm(msg))return;
+ const data=cloudSnapshot();cloudValidate(data);await cloudRequest('/settings','PUT',data);
+ cloudNotice('Configuration uploaded to D1. On another device, sign in and choose Load shared configuration.');
+ }catch(e){cloudNotice('Upload failed: '+e.message,true)}
+}
+async function cloudDownload(){
+ try{const result=await cloudRequest('/settings');if(!result.exists){cloudNotice('No shared configuration yet. Upload from your primary device first.');return}
+ const config=result.data;cloudValidate(config);
+ if(!confirm('Replace THIS browser\'s local pairings, positions, scenes, and light previews with the shared configuration? Export a backup first if needed.'))return;
+ positions=config.positions.map(p=>[...p]);pairings={...config.pairings};
+ localStorage.setItem('luma-positions-v2',JSON.stringify(positions));localStorage.setItem(pairKey,JSON.stringify(pairings));localStorage.setItem(scenesKey,JSON.stringify(config.scenes));
+ config.lightStates.forEach((l,i)=>Object.assign(lights[i],l));
+ if(config.deliveryMode==='batch'||config.deliveryMode==='sequential')setDeliveryMode(config.deliveryMode);
+ resetLiveStatus();syncMarkerChoice();draw();renderScenes();sceneInit();
+ cloudNotice('Shared configuration loaded. Local backup remains in your downloaded JSON file.');
+ }catch(e){cloudNotice('Load failed: '+e.message,true)}
+}
+async function cloudLogout(){resetLiveStatus();draw();fastOrigin='';batchOrigin='';sceneVersion=null;const token=cloudToken();localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Signed out on this device.');if(token)try{await cloudRequest('/auth/logout','POST',{},token)}catch{}}
+document.getElementById('cloudSignIn').addEventListener('click',cloudLogin);
+document.getElementById('householdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')cloudLogin()});
+document.getElementById('cloudUpload').addEventListener('click',cloudUpload);
+document.getElementById('cloudDownload').addEventListener('click',cloudDownload);
+document.getElementById('cloudSignOut').addEventListener('click',cloudLogout);
+cloudUi(Boolean(cloudToken()));
+if(cloudToken()){
+  cloudRequest('/auth/session').then(()=>{
+    cloudNotice('Signed in. Shared configuration is available.');
+    connect();sceneInit();loadSunriseStatus();
+  }).catch(e=>{
+    if(/Unauthorized|HTTP 401/i.test(e.message)){
+      localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true);
+    }else{
+      cloudNotice('Could not verify the session. '+e.message,true);
+      scheduleRefresh(0);
+    }
+  });
+}else if($('accessToken').value.trim())scheduleRefresh(0);
+
+updateKelvinValue();
+// Sunrise settings are stored in the Worker, not browser localStorage.
+async function loadSunriseStatus(){
+ const status=document.getElementById('sunriseStatus');
+ try{const x=await cloudRequest('/automation/sunrise');document.getElementById('sunriseEnabled').checked=x.enabled;
+ status.textContent=(x.enabled?'On · ':'Off · ')+'15 min after sunrise'+(x.enabled&&x.activeCount?' · '+x.activeCount+' lights waiting':'')+(x.lastResult&&x.lastResult.failed?' · last run had '+x.lastResult.failed+' misses':'');}
+ catch(e){status.textContent=cloudToken()?'Could not load: '+e.message:'Sign in to use this';}
+}
+async function setSunriseEnabled(){
+ const checkbox=document.getElementById('sunriseEnabled'),status=document.getElementById('sunriseStatus');
+ checkbox.disabled=true;
+ try{await cloudRequest('/automation/sunrise','PUT',{enabled:checkbox.checked});await loadSunriseStatus();}
+ catch(e){status.textContent='Could not save: '+e.message;checkbox.checked=!checkbox.checked;}
+ finally{checkbox.disabled=false;}
+}
+
+</script></body></html>
