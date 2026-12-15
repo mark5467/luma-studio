@@ -369,6 +369,7 @@ function createMarker(i){
   floor.appendChild(b);
   return b;
 }
+var statusProblem='';
 function byId(id){return document.getElementById(id)}
 function draw(){
   const floor=byId('floor');
@@ -411,7 +412,7 @@ function draw(){
     byId(card).classList.toggle('lit',on>0);
   });
   const onCount=liveStates.filter(v=>v===true).length;
-  byId('houseSummary').textContent=known?(onCount?onCount+' of 12 lights on':'All lights are off'):(localStorage.getItem('shagbark-session-v1')||byId('accessToken').value.trim()?'Checking lights…':'Not signed in · preview only');
+  byId('houseSummary').textContent=statusProblem&&!known?statusProblem:known?(onCount?onCount+' of 12 lights on':'All lights are off'):(localStorage.getItem('shagbark-session-v1')||byId('accessToken').value.trim()?'Checking lights…':'Not signed in · preview only');
   byId('sumDot').classList.toggle('on',onCount>0);
   document.querySelectorAll('#palette button').forEach(btn=>btn.classList.toggle('current',n>0&&[...selected].every(i=>lights[i].mode==='color'&&lights[i].color===btn.dataset.color)));
 }
@@ -836,7 +837,7 @@ async function refreshStates(force=false){
   if(statusLoading){statusPending=true;return}
   if(!cloudToken()&&!$('accessToken').value.trim()){$('stateStatus').textContent='Sign in to refresh light status';return}
   const keys={...pairings},ids=[...new Set(Object.values(keys).filter(Boolean))];
-  if(!ids.length){$('stateStatus').textContent='No paired fixtures';return}
+  if(!ids.length){$('stateStatus').textContent='No paired fixtures';statusProblem='Lights not set up on this phone · tap ⚙ › Load shared setup';draw();return}
   clearTimeout(statusTimer);
   const started=Date.now(),stamp=revision;
   statusLoading=true;
@@ -847,6 +848,7 @@ async function refreshStates(force=false){
     const response=await api('/status',{devices:ids});
     // A command issued while this read was in flight always wins.
     if(stamp!==revision||busy)return;
+    statusProblem='';
     const states=response.states||{};
     compareReportedPower(states);
     let known=0,measured=0,failed=0;
@@ -869,6 +871,7 @@ async function refreshStates(force=false){
   }catch(e){
     if(stamp!==revision||busy)return;
     $('stateStatus').textContent='Status unavailable. '+e.message;
+    statusProblem=/timed out|Failed to fetch|Load failed|NetworkError/i.test(e.message)?'Can’t reach the lights right now':'Couldn’t check lights · '+e.message;
     liveStates.fill(null);liveBrightness.fill(null);draw();
   }finally{
     statusLoading=false;
@@ -967,7 +970,7 @@ async function cloudLogin(){
  if(!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('Unexpected login response');
  localStorage.setItem(cloudSessionKey,result.token);input.value='';cloudUi(true);
  cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();
- try{await connect()}catch{} // connect() reports its own errors; login remains valid.
+ try{await autoLoadShared();await connect()}catch{} // connect() reports its own errors; login remains valid.
  }catch(e){cloudNotice('Login failed: '+e.message,true)}finally{button.disabled=false}
 }
 function cloudSnapshot(){return {format:'luma-studio-config',version:1,exportedAt:new Date().toISOString(),pairings:{...pairings},positions:positions.map(p=>[...p]),scenes:readScenes(),lightStates:lights.map(l=>({...l})),deliveryMode}}
@@ -998,6 +1001,19 @@ async function cloudDownload(){
  cloudNotice('Shared configuration loaded. Local backup remains in your downloaded JSON file.');
  }catch(e){cloudNotice('Load failed: '+e.message,true)}
 }
+// A phone that has never been set up (no pairings) quietly takes the household's shared setup.
+// Never overwrites existing local pairings; Settings › Load shared setup does that with a confirm.
+async function autoLoadShared(){
+ if(Object.keys(pairings).length)return;
+ try{const result=await cloudRequest('/settings');if(!result.exists)return;
+  const config=result.data;cloudValidate(config);if(Object.keys(pairings).length)return;
+  positions=config.positions.map(p=>[...p]);pairings={...config.pairings};
+  localStorage.setItem('luma-positions-v2',JSON.stringify(positions));localStorage.setItem(pairKey,JSON.stringify(pairings));
+  if(!readScenes().length)localStorage.setItem(scenesKey,JSON.stringify(config.scenes));
+  statusProblem='';resetLiveStatus();syncMarkerChoice();draw();renderScenes();
+  commandFeedback('Loaded your household’s light setup on this phone.');
+ }catch(e){/* Settings › Load shared setup remains available */}
+}
 async function cloudLogout(){resetLiveStatus();draw();fastOrigin='';batchOrigin='';sceneVersion=null;const token=cloudToken();localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Signed out on this device.');if(token)try{await cloudRequest('/auth/logout','POST',{},token)}catch{}}
 document.getElementById('cloudSignIn').addEventListener('click',cloudLogin);
 document.getElementById('householdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')cloudLogin()});
@@ -1008,7 +1024,7 @@ cloudUi(Boolean(cloudToken()));
 if(cloudToken()){
   cloudRequest('/auth/session').then(()=>{
     cloudNotice('Signed in. Shared configuration is available.');
-    connect();sceneInit();loadSunriseStatus();
+    autoLoadShared().finally(connect);sceneInit();loadSunriseStatus();
   }).catch(e=>{
     if(/Unauthorized|HTTP 401/i.test(e.message)){
       localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true);
