@@ -106,6 +106,9 @@ input[type=range].kelvin{background:linear-gradient(90deg,#ff9b42,#ffd8a8 30%,#f
 .switch input:checked+i{background:var(--green)}
 .switch input:checked+i::after{transform:translateX(20px)}
 .switch input:focus-visible+i{outline:2px solid var(--amber);outline-offset:3px}
+.sunset-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.sunset-opts label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:650;padding-left:4px}
+.sunset-opts select{height:42px;border-radius:12px;background:var(--card);border:1px solid var(--line2);color:var(--text);padding:0 10px;font:inherit;font-size:15px}
 .scene-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .scene-tile{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:9px;min-height:84px}
 .scene-tile .strip{height:22px;border-radius:8px;background:var(--g);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -116,6 +119,8 @@ input[type=range].kelvin{background:linear-gradient(90deg,#ff9b42,#ffd8a8 30%,#f
 /* Toast */
 .toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 18px);transform:translate(-50%,140%);width:min(520px,calc(100% - 24px));background:rgba(28,33,46,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line2);border-radius:18px;padding:13px 16px;display:flex;align-items:center;gap:11px;font-size:14.5px;box-shadow:0 14px 40px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.2,.9,.3,1.2),visibility 0s .35s;visibility:hidden;z-index:30}
 .toast.show{transform:translate(-50%,0);visibility:visible;transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+.toast #commandFeedback{flex:1}
+.retry{flex:none;height:36px;padding:0 14px;border-radius:12px;background:linear-gradient(180deg,#ffc173,#ff9c45);color:#2a1606;font-weight:750;font-size:14px}
 .toast .ti{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(95,211,154,.18);color:var(--green);font-weight:800}
 .toast.warn .ti{background:rgba(255,180,94,.18);color:var(--amber)}
 .toast.busy .ti{background:none;border:2.5px solid rgba(255,255,255,.2);border-top-color:var(--amber);animation:spin .8s linear infinite}
@@ -239,12 +244,14 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:650;font-size
   <div class="section-title"><h2>Scenes</h2><button type="button" onclick="openSheet('scenesSheet')">Edit</button></div>
   <button type="button" class="night" onclick="activateNightLight()" aria-label="Turn on the Night Light scene"><span class="moon">☾</span><span><strong class="round">Night Light</strong><span>Soft glow for the evening, one tap</span></span></button>
   <div class="sunrise"><div>Turn off at sunrise<small id="sunriseStatus">Night Light lights go off 15 min after sunrise</small></div><label class="switch" aria-label="Turn Night Light off at sunrise"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"><i></i></label></div>
+  <div class="sunrise sunset"><div>Turn on at sunset<small id="sunsetStatus">Picks a scene to turn on each evening</small></div><label class="switch" aria-label="Turn a scene on at sunset"><input type="checkbox" id="sunsetEnabled" onchange="saveSunset()"><i></i></label></div>
+  <div class="sunset-opts" id="sunsetOpts"><label><span>Scene</span><select id="sunsetScene" onchange="saveSunset()"></select></label><label><span>When</span><select id="sunsetOffset" onchange="saveSunset()"><option value="-60">1 hr before sunset</option><option value="-30">30 min before</option><option value="-15">15 min before</option><option value="0" selected>At sunset</option><option value="15">15 min after</option><option value="30">30 min after</option></select></label></div>
   <div class="scene-grid" id="sceneTiles"></div>
 
   <p class="classic">Preview of a new look · <a href="../">Open the classic page</a></p>
 </main>
 
-<div class="toast" id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon">✓</span><span id="commandFeedback"></span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="ti" id="toastIcon">✓</span><span id="commandFeedback"></span><button type="button" class="retry hidden" id="toastRetry" onclick="runRetry()">Try again</button></div>
 
 <!-- Scenes sheet -->
 <div class="sheet" id="scenesSheet" aria-hidden="true">
@@ -473,8 +480,15 @@ function commandFeedback(msg,warning=false){
   const working=busy&&!warning&&!/accepted by cloud in|reported/.test(msg);
   toast.className='toast show'+(warning?' warn':'')+(working?' busy':'');
   $('toastIcon').textContent=working?'':warning?'!':'✓';
-  if(!working)toastTimer=setTimeout(()=>toast.classList.remove('show'),warning?7000:4000);
+  const offer=warning&&!busy&&!!retryAction;
+  $('toastRetry').classList.toggle('hidden',!offer);
+  if(offer)$('toastRetry').textContent='Try '+retryAction.count+' again';
+  if(!working)toastTimer=setTimeout(()=>{toast.classList.remove('show')},offer?15000:warning?7000:4000);
 }
+// v2: after an action, lights that missed can be re-sent with one tap. Only on a person's tap, never automatically.
+var retryAction=null;
+function offerRetry(failures,fn){retryAction=failures.length?{count:failures.length,run:fn}:null}
+function runRetry(){const r=retryAction;retryAction=null;$('toastRetry').classList.add('hidden');if(r)r.run()}
 // v5.4: a Worker that answers batch:true takes a whole action in one request.
 function batchReady(){try{return deliveryMode!=='sequential'&&!!batchOrigin&&batchOrigin===base()}catch{return false}}
 function deliveryWidth(){
@@ -596,6 +610,7 @@ async function sendControl(device,instance,value){
   }
 }
 function startAction(){
+  retryAction=null;
   busy=true;trackingWarning=false;pendingPowerCheck=null;
   revision++;
   clearTimeout(statusTimer);
@@ -651,7 +666,7 @@ async function runFixtureJobs(jobs,onSuccess,onProgress){
   const elapsed=Date.now()-started;
   const message=done+'/'+jobs.length+' accepted by cloud in '+elapsedText(elapsed);
   const missed=failures.length?' · Check '+failures.map(f=>f.marker+1).join(', ')+
-    (failures.some(f=>/rate limit/i.test(f.error))?' · Govee rate limit':' · No automatic retry'):'';
+    (failures.some(f=>/rate limit/i.test(f.error))?' · Govee rate limit':''):'';
   $('batchStatus').textContent=message+missed;
   $('actionTiming').textContent=deliveryDescription()+' · '+message+(first===null?'':' · first fixture '+elapsedText(first));
   commandFeedback(message+missed,failures.length>0);
@@ -684,16 +699,16 @@ async function runBatch(jobs,onSuccess,onProgress,keepTracking=false){
   const elapsed=Date.now()-started;
   const message=done+'/'+jobs.length+' accepted by cloud in '+elapsedText(elapsed);
   const missed=failures.length?' · Check '+failures.map(f=>f.marker+1).join(', ')+
-    (failures.some(f=>/rate limit|\b429\b/i.test(f.error))?' · Govee rate limit':' · No automatic retry'):'';
+    (failures.some(f=>/rate limit|\b429\b/i.test(f.error))?' · Govee rate limit':''):'';
   $('batchStatus').textContent=message+missed;
   $('actionTiming').textContent=deliveryDescription()+' · '+message;
   commandFeedback(message+missed,failures.length>0);
   return {done,failures,elapsed};
 }
-async function applyCommand(instance,valueFn){
+async function applyCommand(instance,valueFn,only){
   if(busy)return commandFeedback('Another command is still running.',true);
-  if(!selected.size)return commandFeedback('Select at least one light.',true);
-  const indexes=[...selected].sort((a,b)=>a-b);
+  if(!only&&!selected.size)return commandFeedback('Pick a light or a room first.',true);
+  const indexes=only?[...only].sort((a,b)=>a-b):[...selected].sort((a,b)=>a-b);
   const targets=indexes.map(i=>pairings[i]);
   if(targets.some(id=>!id)||new Set(targets).size!==targets.length)return commandFeedback('Check the selected light pairings.',true);
   const jobs=indexes.map((marker,k)=>{
@@ -716,8 +731,10 @@ async function applyCommand(instance,valueFn){
     if(outcome.failures.length)report($('batchStatus').textContent,true);
     else report('Sent '+instance+' to '+outcome.done+' light(s)');
     if(instance==='brightness'&&brightness===jobs[0].value)sliderDirty=false;
+    const missed=outcome.failures.map(f=>f.marker),values=Object.fromEntries(jobs.map(j=>[j.marker,j.value]));
+    offerRetry(missed,()=>applyCommand(instance,m=>values[m],missed));
   }catch(e){commandFeedback('Command interrupted. '+e.message,true)}
-  finally{finishAction()}
+  finally{finishAction();if(retryAction)commandFeedback($('commandFeedback').textContent,true)}
 }
 function sendBrightness(){applyCommand('brightness',brightness)}
 function sendColor(){applyCommand('colorRgb',i=>parseInt(lights[i].color.slice(1),16))}
@@ -754,9 +771,10 @@ const scenesKey='luma-scenes-v3';
 function validLight(l){return !!l&&typeof l==='object'&&/^#[0-9a-fA-F]{6}$/.test(l.color)&&Number.isInteger(l.brightness)&&l.brightness>=1&&l.brightness<=100&&(l.power===0||l.power===1)&&Number.isInteger(l.kelvin)&&l.kelvin>=2000&&l.kelvin<=9000&&['color','kelvin'].includes(l.mode)}
 function validScene(s){return !!s&&typeof s.name==='string'&&s.name.length<=45&&Array.isArray(s.lights)&&s.lights.length===12&&s.lights.every(validLight)}
 function readScenes(){try{const a=JSON.parse(localStorage.getItem(scenesKey)||'[]');return Array.isArray(a)?a.filter(validScene).slice(0,30):[]}catch{return []}}
-function saveNamedScene(){const name=$('sceneName').value.trim();if(!name){$('sceneStatus').textContent='Enter a scene name first';return}const scenes=readScenes();const snapshot={name,lights:lights.map(l=>({...l}))};const existing=scenes.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());if(existing>=0){if(!confirm('Replace the existing scene named '+name+'?'))return;scenes[existing]=snapshot}else{if(scenes.length>=30){$('sceneStatus').textContent='Maximum 30 scenes';return}scenes.push(snapshot)}localStorage.setItem(scenesKey,JSON.stringify(scenes));$('sceneName').value='';$('sceneStatus').textContent='Saved '+name+' locally; syncing…';renderScenes();sceneChanged()}
+function saveNamedScene(){const name=$('sceneName').value.trim();if(!name){$('sceneStatus').textContent='Enter a scene name first';return}const scenes=readScenes();const snapshot={name,lights:lights.map(l=>({...l}))};const existing=scenes.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());if(existing>=0){if(!confirm('Replace the existing scene named '+name+'?'))return;scenes[existing]=snapshot}else{if(scenes.length>=30){$('sceneStatus').textContent='Maximum 30 scenes';return}scenes.push(snapshot)}localStorage.setItem(scenesKey,JSON.stringify(scenes));$('sceneName').value='';$('sceneStatus').textContent='Saved '+name+' locally; syncing…';renderScenes();sceneChanged();if(sunsetLoaded&&$('sunsetEnabled').checked&&$('sunsetScene').value===name)saveSunset()}
 function deleteScene(i){const scenes=readScenes();if(!scenes[i]||!confirm('Delete scene '+scenes[i].name+'?'))return;scenes.splice(i,1);localStorage.setItem(scenesKey,JSON.stringify(scenes));renderScenes();sceneChanged()}
 function renderScenes(){const host=$('sceneList');host.replaceChildren();readScenes().forEach((s,i)=>{const row=document.createElement('div');row.className='scene-item';const name=document.createElement('span');name.textContent=s.name;const preview=document.createElement('button');preview.textContent='Preview';preview.onclick=()=>{s.lights.forEach((l,j)=>Object.assign(lights[j],l));brightness=s.lights[0].brightness;draw();$('sceneStatus').textContent='Previewed '+s.name+' (not sent to fixtures)'};const apply=document.createElement('button');apply.textContent='Apply';apply.onclick=()=>recallScene(i);const del=document.createElement('button');del.textContent='×';del.setAttribute('aria-label','Delete '+s.name);del.onclick=()=>deleteScene(i);row.append(name,preview,apply,del);host.append(row)});if(!host.children.length){const p=document.createElement('p');p.className='small';p.textContent='No scenes saved yet.';host.append(p)}
+  if(typeof sunsetSceneOptions==='function')sunsetSceneOptions();
   const tiles=$('sceneTiles');tiles.replaceChildren();
   readScenes().forEach((s,i)=>{if(s.name.trim().toLowerCase()==='night light')return;
     const b=document.createElement('button');b.type='button';b.className='scene-tile';
@@ -770,7 +788,7 @@ function activateNightLight(){
   if(index<0){$('sceneStatus').textContent='Night Light scene not found. Check Custom Scenes or wait for scene sync.';openSheet('scenesSheet');return;}
   recallScene(index,true);
 }
-async function recallScene(i,skipConfirm=false){
+async function recallScene(i,skipConfirm=false,only=null){
   if(busy)return commandFeedback('Another command is still running.',true);
   const scene=readScenes()[i];if(!scene)return;
   const devices=scene.lights.map((_,j)=>pairings[j]);
@@ -782,14 +800,14 @@ async function recallScene(i,skipConfirm=false){
     const sceneSteps=l=>!l.power?[{instance:'powerSwitch',value:0}]:[{instance:'powerSwitch',value:1},{instance:'brightness',value:l.brightness},
       l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:parseInt(l.color.slice(1),16)}];
     const isNight=scene.name.trim().toLowerCase()==='night light';
-    const jobs=scene.lights.map((l,j)=>({marker:j,device:devices[j],steps:sceneSteps(l),run:async()=>{
+    const jobs=scene.lights.map((l,j)=>({only:!only||only.includes(j),marker:j,device:devices[j],steps:sceneSteps(l),run:async()=>{
       const device=devices[j];
       await sendControl(device,'powerSwitch',l.power);
       if(!l.power)return;
       await sendControl(device,'brightness',l.brightness);
       if(l.mode==='kelvin')await sendControl(device,'colorTemperatureK',l.kelvin);
       else await sendControl(device,'colorRgb',parseInt(l.color.slice(1),16));
-    }}));
+    }})).filter(j=>j.only);
     // Night Light replaces the sunrise list itself below, so the batch must not untrack it afterwards.
     const outcome=await (batchReady()?(a,b,c)=>runBatch(a,b,c,isNight):runFixtureJobs)(jobs,job=>{
       const j=job.marker,l=scene.lights[j];
@@ -799,11 +817,13 @@ async function recallScene(i,skipConfirm=false){
       if(l.power)liveBrightness[j]=l.brightness;
       draw();
     },(done,failures)=>{
-      const msg='Applying '+scene.name+' · '+done+'/12 accepted by cloud'+(failures.length?' · '+failures.length+' failed':'');
+      const msg='Applying '+scene.name+' · '+done+'/'+jobs.length+' accepted by cloud'+(failures.length?' · '+failures.length+' failed':'');
       $('sceneStatus').textContent=msg;
       commandFeedback(msg,!!failures.length);
     });
     $('sceneStatus').textContent=scene.name+' · '+$('batchStatus').textContent;
+    const missed=outcome.failures.map(f=>f.marker);
+    offerRetry(missed,()=>recallScene(i,true,missed));
     if(isNight){
       const failed=new Set(outcome.failures.map(f=>f.marker));
       const tracked=devices.filter((_,j)=>scene.lights[j].power===1&&!failed.has(j));
@@ -815,7 +835,7 @@ async function recallScene(i,skipConfirm=false){
       }
     }
   }catch(e){commandFeedback('Scene interrupted. '+e.message,true)}
-  finally{finishAction()}
+  finally{finishAction();if(retryAction)commandFeedback($('commandFeedback').textContent,true)}
 }
 // Drag across markers while Sweep select is enabled. Standard tap-to-toggle remains available.
 const floorElement=$('floor');
@@ -969,7 +989,7 @@ async function cloudLogin(){
  try{const result=await cloudRequest('/auth/login','POST',{password:input.value},'');
  if(!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('Unexpected login response');
  localStorage.setItem(cloudSessionKey,result.token);input.value='';cloudUi(true);
- cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();
+ cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();loadSunsetStatus();
  try{await autoLoadShared();await connect()}catch{} // connect() reports its own errors; login remains valid.
  }catch(e){cloudNotice('Login failed: '+e.message,true)}finally{button.disabled=false}
 }
@@ -1024,7 +1044,7 @@ cloudUi(Boolean(cloudToken()));
 if(cloudToken()){
   cloudRequest('/auth/session').then(()=>{
     cloudNotice('Signed in. Shared configuration is available.');
-    autoLoadShared().finally(connect);sceneInit();loadSunriseStatus();
+    autoLoadShared().finally(connect);sceneInit();loadSunriseStatus();loadSunsetStatus();
   }).catch(e=>{
     if(/Unauthorized|HTTP 401/i.test(e.message)){
       localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true);
@@ -1042,6 +1062,45 @@ async function loadSunriseStatus(){
  try{const x=await cloudRequest('/automation/sunrise');document.getElementById('sunriseEnabled').checked=x.enabled;
  status.textContent=(x.enabled?'On · ':'Off · ')+'15 min after sunrise'+(x.enabled&&x.activeCount?' · '+x.activeCount+' lights waiting':'')+(x.lastResult&&x.lastResult.failed?' · last run had '+x.lastResult.failed+' misses':'');}
  catch(e){status.textContent=cloudToken()?'Could not load: '+e.message:'Sign in to use this';}
+}
+// v2: Sunset on (Worker v5.5+). The scene's "on" lights are sent to the Worker as ready-made commands.
+var sunsetLoaded=false;
+function sunsetSceneOptions(selectedName){
+ const sel=document.getElementById('sunsetScene'),names=readScenes().map(s=>s.name);
+ if(selectedName&&!names.includes(selectedName))names.push(selectedName);
+ const want=selectedName||sel.value||(names.find(n=>n.toLowerCase()==='night light')||names[0]||'');
+ sel.replaceChildren(...names.map(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;return o}));
+ if(!names.length){const o=document.createElement('option');o.textContent='No scenes yet';o.value='';sel.append(o)}
+ sel.value=want;
+}
+function sunsetCommands(name){
+ const scene=readScenes().find(s=>s.name===name);if(!scene)return null;
+ return scene.lights.map((l,j)=>({l,device:pairings[j]})).filter(x=>x.l.power===1&&x.device).map(({l,device})=>({device,steps:[{instance:'powerSwitch',value:1},{instance:'brightness',value:l.brightness},
+  l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:parseInt(l.color.slice(1),16)}]}));
+}
+function sunsetText(x){
+ if(!x.enabled)return 'Off · pick a scene and turn it on';
+ const t=x.nextRun?new Date(x.nextRun).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
+ const day=x.nextRun&&new Date(x.nextRun).toDateString()!==new Date().toDateString()?'tomorrow ':'tonight ';
+ return x.sceneName+(t?' · '+day+t:'')+(x.lastResult&&x.lastResult.failed?' · last time '+x.lastResult.failed+' missed':'');
+}
+async function loadSunsetStatus(){
+ const status=document.getElementById('sunsetStatus');
+ try{const x=await cloudRequest('/automation/sunset');sunsetLoaded=true;
+  document.getElementById('sunsetEnabled').checked=x.enabled;document.getElementById('sunsetOffset').value=String(x.offsetMinutes);
+  sunsetSceneOptions(x.sceneName);status.textContent=sunsetText(x);}
+ catch(e){sunsetSceneOptions();status.textContent=/Not found|404/.test(e.message)?'Needs the Worker update':cloudToken()?'Could not load: '+e.message:'Sign in to use this';}
+}
+async function saveSunset(){
+ const box=document.getElementById('sunsetEnabled'),status=document.getElementById('sunsetStatus');
+ const name=document.getElementById('sunsetScene').value,offset=+document.getElementById('sunsetOffset').value;
+ const commands=name?sunsetCommands(name):[];
+ if(box.checked&&(!commands||!commands.length)){box.checked=false;status.textContent=name?'That scene has no lights turned on':'Save a scene first';return}
+ box.disabled=true;
+ try{const x=await cloudRequest('/automation/sunset','PUT',{enabled:box.checked,offsetMinutes:offset,sceneName:name,commands:commands||[]});
+  status.textContent=sunsetText({...x,sceneName:name});}
+ catch(e){status.textContent='Could not save: '+e.message;box.checked=!box.checked;}
+ finally{box.disabled=false}
 }
 async function setSunriseEnabled(){
  const checkbox=document.getElementById('sunriseEnabled'),status=document.getElementById('sunriseStatus');

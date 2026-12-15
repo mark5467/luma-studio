@@ -9,6 +9,11 @@ Phone web app (index.html, served by GitHub Pages) → Cloudflare Worker `luma-g
 - Status reads all lights at once; the app checks every 2 minutes instead of every 30 s.
 - Old app + new Worker and new app + old Worker both keep working (the app only batches when the Worker says `batch: true`).
 
+## v5.5.0 (Dec 2026): sunset on, retry, new look
+- New look at `/v2/` (classic `index.html` unchanged). Same Worker, same saved sign-in/pairings/scenes.
+- Sunset on: pick a saved scene and a time around sunset; the Worker's */5 cron turns that scene's lights on once each evening (never turns lights off). A sunset Night Light is tracked for sunrise shutoff. Endpoints: `GET/PUT /automation/sunset`, stored in D1 `household_settings` id `sunset_on_v1`.
+- Try again: when lights miss an action, the new look offers one tap to re-send only to those lights. Never automatic.
+
 ## Deploy (Worker first, then app)
 1. Cloudflare dashboard → Workers & Pages → luma-govee-bridge → Edit code. Replace everything with worker/luma-govee-bridge.js → Deploy. Secrets and the D1 binding are unchanged.
 2. Merge the PR; GitHub Pages publishes the app. On the phone, close and reopen the app (pull to refresh if it still shows v5.3.0).
