@@ -1,6 +1,6 @@
 {
   "name": "Shagbark Lights",
-  "short_name": "3S211 Shagbark",
+  "short_name": "Shagbark Lights",
   "description": "Shagbark home lighting control",
   "start_url": "./",
   "scope": "./",
