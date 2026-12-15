@@ -9,6 +9,10 @@ Phone web app (index.html, served by GitHub Pages) → Cloudflare Worker `luma-g
 - Status reads all lights at once; the app checks every 2 minutes instead of every 30 s.
 - Old app + new Worker and new app + old Worker both keep working (the app only batches when the Worker says `batch: true`).
 
+## v6.0 (Dec 2026): new look is the main page
+- `index.html` is the new design (was the /v2/ preview). The old page lives at `/classic/`; `/v2/` redirects to the main page.
+- Same Worker, same saved sign-in, pairings and scenes, so phones and Home Screen icons keep working.
+
 ## v5.5.0 (Dec 2026): sunset on, retry, new look
 - New look at `/v2/` (classic `index.html` unchanged). Same Worker, same saved sign-in/pairings/scenes.
 - Sunset on: pick a saved scene and a time around sunset; the Worker's */5 cron turns that scene's lights on once each evening (never turns lights off). A sunset Night Light is tracked for sunrise shutoff. Endpoints: `GET/PUT /automation/sunset`, stored in D1 `household_settings` id `sunset_on_v1`.
