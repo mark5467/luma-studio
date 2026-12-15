@@ -1,0 +1,420 @@
+// Shagbark Lights v4.7 — Scene sync backend, compatible with v4.3 frontend.*
+
+// Keep GOVEE_API_KEY and LUMA_ACCESS_TOKEN in Cloudflare Worker secrets.*
+
+const API='https://openapi.api.govee.com/router/api/v1';
+
+const ORIGIN='https://mark5467.github.io';
+
+const DEVICE_SKU='H601A';
+
+function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Access-Control-Allow-Origin':ORIGIN,'Vary':'Origin','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, PUT, OPTIONS'}})}
+
+function sameToken(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
+
+async function govee(env,path,method='GET',payload){
+
+ const response=await fetch(API+path,{method,headers:{'Govee-API-Key':env.GOVEE_API_KEY,'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
+
+ const json=await response.json().catch(()=>({message:'Invalid response from Govee'}));
+
+ if(!response.ok)throw new Error('Govee HTTP '+response.status+': '+(json.message||'request failed'));
+
+ if(json.code!==undefined&&json.code!==200&&json.code!==0)throw new Error('Govee error '+json.code+': '+(json.message||json.msg||'request failed'));
+
+ return json;
+
+}
+
+
+
+const SESSION_SECONDS=90*24*60*60;
+
+function hex(bytes){return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('')}
+
+async function sha256(value){return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))))}
+
+function bearer(request){return request.headers.get('Authorization')?.replace(/^Bearer /i,'')||''}
+
+async function session(request,env){
+
+ const token=bearer(request);
+
+ if(!/^[a-f0-9]{64}$/.test(token))return null;
+
+ const hash=await sha256(token),now=Math.floor(Date.now()/1000);
+
+ const record=await env.DB.prepare('SELECT id,expires_at,last_used_at FROM household_sessions WHERE token_hash=? AND expires_at>?').bind(hash,now).first();
+
+ if(!record)return null;
+
+ // Extend expiry at most once a day, capped at 90 days after latest use.*
+
+ if(now-record.last_used_at>86400)await env.DB.prepare('UPDATE household_sessions SET last_used_at=?, expires_at=? WHERE id=?').bind(now,now+SESSION_SECONDS,record.id).run();
+
+ return record;
+
+}
+
+async function authorized(request,env){
+
+ if(sameToken(bearer(request),env.LUMA_ACCESS_TOKEN))return true;
+
+ if(!env.DB)return false;
+
+ return Boolean(await session(request,env));
+
+}
+
+
+// Sunrise automation. D1 household_settings stores the active Night Light fixtures.
+const SUN_LAT=41.8775, SUN_LON=-88.0670, SUN_OFFSET_MIN=15;
+const AUTO_KEY='night_sunrise_v1';
+async function getAuto(env){
+ const row=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind(AUTO_KEY).first();
+ return row?JSON.parse(row.data):{enabled:false,active:null,lastRun:null};
+}
+async function putAuto(env,state){
+ await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind(AUTO_KEY,JSON.stringify(state)).run();
+}
+function localDate(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`}
+// NOAA-style solar calculation: UTC sunrise for the local calendar day.
+function sunriseUTC(dateString){
+ const [year,month,day]=dateString.split('-').map(Number);
+ const n=Math.floor((Date.UTC(year,month-1,day)-Date.UTC(year,0,0))/86400000);
+ const lngHour=SUN_LON/15, t=n+(6-lngHour)/24;
+ const M=0.9856*t-3.289, rad=Math.PI/180;
+ const L=((M+1.916*Math.sin(M*rad)+0.020*Math.sin(2*M*rad)+282.634)%360+360)%360;
+ let RA=((Math.atan(0.91764*Math.tan(L*rad))/rad)%360+360)%360;
+ RA=(RA+(Math.floor(L/90)*90-Math.floor(RA/90)*90))/15;
+ const sinDec=0.39782*Math.sin(L*rad),cosDec=Math.cos(Math.asin(sinDec));
+ const cosH=(Math.cos(90.833*rad)-sinDec*Math.sin(SUN_LAT*rad))/(cosDec*Math.cos(SUN_LAT*rad));
+ if(cosH < -1 || cosH > 1)return null;
+ const H=(360-Math.acos(cosH)/rad)/15;
+ const UT=(H+RA-(0.06571*t)-6.622-lngHour);
+ return Date.UTC(year,month-1,day)+UT*3600000;
+}
+async function autoTick(env,now=new Date()){
+ if(!env.DB||!env.GOVEE_API_KEY)return;
+ const state=await getAuto(env);
+ if(!state.enabled||!state.active?.devices?.length)return;
+ const day=localDate(now),sunrise=sunriseUTC(day);
+ if(sunrise===null)return;
+ const target=sunrise+SUN_OFFSET_MIN*60000;
+ // Cron every 5 minutes. Do not run late or for a previous night's activation.
+ if(now.getTime()<target||now.getTime()>target+10*60000||state.lastRun===day)return;
+ if(new Date(state.active.at).getTime()>=target||new Date(state.active.at).getTime()<target-24*3600000)return;
+ // Claim today's execution before commands to avoid duplicate cron executions.
+ state.lastRun=day;
+ await putAuto(env,state);
+ const devices=[...new Set(state.active.devices)];
+ const inventory=await govee(env,'/user/devices');
+ const allowed=new Map((inventory.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>[d.device,d]));
+ const failed=[];
+ for(const id of devices){
+  const d=allowed.get(id);
+  if(!d){failed.push(id);continue;}
+  try{
+   // Verify the light is online and currently on before sending off.
+   const r=await govee(env,'/device/state','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device}});
+   const caps=r.payload?.capabilities||[];
+   const online=caps.find(c=>c.instance==='online')?.state?.value;
+   const power=caps.find(c=>c.instance==='powerSwitch')?.state?.value;
+   if(online!==true||power!==1){if(power!==0)failed.push(id);continue;}
+   await govee(env,'/device/control','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device,capability:{type:'devices.capabilities.on_off',instance:'powerSwitch',value:0}}});
+  }catch(e){failed.push(id);}
+ }
+ // Keep failed devices visible for diagnostics; do not repeatedly shut off manually reactivated lights.
+ state.active=null;
+ state.lastResult={date:day,attempted:devices.length,failed:failed.length,failedDevices:failed,at:new Date().toISOString()};
+ await putAuto(env,state);
+}
+export default {
+ async scheduled(event,env,ctx){ctx.waitUntil(autoTick(env,event.scheduledTime?new Date(event.scheduledTime):new Date()));},
+ async fetch(request,env){
+
+ const origin=request.headers.get('Origin');
+
+ if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'GET, POST, PUT, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'86400','Vary':'Origin'}});
+
+ if(origin&&origin!==ORIGIN)return reply({error:'Origin not allowed'},403);
+
+ if(!env.GOVEE_API_KEY||!env.LUMA_ACCESS_TOKEN)return reply({error:'Worker secrets not configured'},503);
+
+ const path=new URL(request.url).pathname;
+
+ if(!await authorized(request,env) && path!=='/auth/login')return reply({error:'Unauthorized'},401);
+
+ try{
+
+  if(path==='/auth/login'&&request.method==='POST'){
+
+   if(!env.DB||!env.HOUSEHOLD_PASSWORD)return reply({error:'Authentication not configured'},503);
+
+   const body=await request.json().catch(()=>null);
+
+   if(!body||typeof body.password!=='string'||body.password.length>256)return reply({error:'Invalid login'},400);
+
+   // Global rate limiting stored in D1. For household scale, 10 failures per 5-minute window.*
+
+   const now=Math.floor(Date.now()/1000);
+
+   const limiter=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind('_login_limiter').first();
+
+   let state={window:now,failures:0};
+
+   if(limiter){try{state=JSON.parse(limiter.data)}catch{}}
+
+   if(now-state.window>=300)state={window:now,failures:0};
+
+   if(state.failures>=10)return reply({error:'Too many login attempts; try again in a few minutes'},429);
+
+   // Compare hashes rather than raw strings (the secret stays in encrypted Worker settings).*
+
+   if(!sameToken(await sha256(body.password),await sha256(env.HOUSEHOLD_PASSWORD))){
+
+    state.failures++;
+
+    await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind('_login_limiter',JSON.stringify(state)).run();
+
+    return reply({error:'Incorrect password'},401);
+
+   }
+
+   state={window:now,failures:0};
+
+   await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind('_login_limiter',JSON.stringify(state)).run();
+
+   const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+
+   const id=crypto.randomUUID(),expiresAt=now+SESSION_SECONDS;
+
+   await env.DB.prepare('INSERT INTO household_sessions(id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?)').bind(id,await sha256(token),now,expiresAt,now).run();
+
+   return reply({token,expiresAt:new Date(expiresAt*1000).toISOString()});
+
+  }
+
+  // Sunrise automation endpoints (household authorization required).
+  if(path==='/automation/sunrise'&&request.method==='GET'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const state=await getAuto(env);
+   return reply({enabled:Boolean(state.enabled),offsetMinutes:SUN_OFFSET_MIN,activeCount:state.active?.devices?.length||0,lastRun:state.lastRun||null,lastResult:state.lastResult||null});
+  }
+  if(path==='/automation/sunrise'&&request.method==='PUT'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const body=await request.json().catch(()=>null);
+   if(!body||typeof body.enabled!=='boolean')return reply({error:'Expected enabled boolean'},400);
+   const state=await getAuto(env);
+   state.enabled=body.enabled;
+   await putAuto(env,state);
+   return reply({ok:true,enabled:state.enabled});
+  }
+  if(path==='/automation/night-activated'&&request.method==='POST'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const body=await request.json().catch(()=>null);
+   if(!body||!Array.isArray(body.devices)||body.devices.length>12||body.devices.some(id=>typeof id!=='string'||id.length>200))return reply({error:'Invalid fixture list'},400);
+   const ids=[...new Set(body.devices)];
+   const inventory=await govee(env,'/user/devices');
+   const valid=new Set((inventory.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>d.device));
+   if(ids.some(id=>!valid.has(id)))return reply({error:'Unknown fixture'},404);
+   const state=await getAuto(env);
+   state.active=ids.length?{at:new Date().toISOString(),devices:ids}:null;
+   await putAuto(env,state);
+   return reply({ok:true,activeCount:ids.length});
+  }
+  if(path==='/auth/session'&&request.method==='GET')return reply({ok:true});
+
+  if(path==='/auth/logout'&&request.method==='POST'){
+
+   const token=bearer(request);
+
+   if(/^[a-f0-9]{64}$/.test(token))await env.DB.prepare('DELETE FROM household_sessions WHERE token_hash=?').bind(await sha256(token)).run();
+
+   return reply({ok:true});
+
+  }
+
+
+
+  // Dedicated scenes endpoint: independent of light settings, with atomic version checks.*
+
+  if(path==='/scenes'&&request.method==='GET'){
+
+   if(!env.DB)return reply({error:'Database not configured'},503);
+
+   const item=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind('scenes_v47').first();
+
+   if(item){const stored=JSON.parse(item.data);return reply({version:stored.version,scenes:stored.scenes});}
+
+   // Seed from the previously uploaded household configuration without changing it.*
+
+   const old=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind('shared_config').first();
+
+   const config=old?JSON.parse(old.data):null;
+
+   return reply({version:0,scenes:Array.isArray(config?.scenes)?config.scenes:[]});
+
+  }
+
+  if(path==='/scenes'&&request.method==='PUT'){
+
+   if(!env.DB)return reply({error:'Database not configured'},503);
+
+   const raw=await request.text();
+
+   if(raw.length>100000)return reply({error:'Scenes too large'},413);
+
+   let body;try{body=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
+
+   if(!Number.isSafeInteger(body?.version)||body.version<0||!Array.isArray(body.scenes)||body.scenes.length>30||!body.scenes.every(s=>s&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=45&&Array.isArray(s.lights)&&s.lights.length===12&&s.lights.every(l=>l&&/^#[0-9a-fA-F]{6}$/.test(l.color)&&Number.isInteger(l.brightness)&&l.brightness>=1&&l.brightness<=100&&(l.power===0||l.power===1)&&Number.isInteger(l.kelvin)&&l.kelvin>=2000&&l.kelvin<=9000&&['color','kelvin'].includes(l.mode))))return reply({error:'Invalid scenes payload'},400);
+
+   const data=JSON.stringify({version:body.version+1,scenes:body.scenes});
+
+   if(body.version===0){
+
+    const result=await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING').bind('scenes_v47',data).run();
+
+    if(!result.meta.changes)return reply({error:'Scene version conflict'},409);
+
+   }else{
+
+    const result=await env.DB.prepare("UPDATE household_settings SET data=?,updated_at=CURRENT_TIMESTAMP WHERE id='scenes_v47' AND json_extract(data,'$.version')=?").bind(data,body.version).run();
+
+    if(!result.meta.changes)return reply({error:'Scene version conflict'},409);
+
+   }
+
+   return reply({ok:true,version:body.version+1});
+
+  }
+
+  if(path==='/settings'&&request.method==='GET'){
+
+   if(!env.DB)return reply({error:'Database not configured'},503);
+
+   const item=await env.DB.prepare('SELECT data,updated_at FROM household_settings WHERE id=?').bind('shared_config').first();
+
+   return reply({exists:Boolean(item),data:item?JSON.parse(item.data):null,updatedAt:item?.updated_at||null});
+
+  }
+
+  if(path==='/settings'&&request.method==='PUT'){
+
+   if(!env.DB)return reply({error:'Database not configured'},503);
+
+   const raw=await request.text();
+
+   if(raw.length>200000)return reply({error:'Settings too large'},413);
+
+   let data;try{data=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
+
+   if(!data||typeof data!=='object'||Array.isArray(data))return reply({error:'Settings must be an object'},400);
+
+   await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind('shared_config',JSON.stringify(data)).run();
+
+   return reply({ok:true});
+
+  }
+
+  if(path==='/devices'&&request.method==='GET'){
+
+   const r=await govee(env,'/user/devices');
+
+   const devices=(r.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>({device:d.device,sku:d.sku,deviceName:d.deviceName,capabilities:d.capabilities||[]}));
+
+   return reply({devices});
+
+  }
+
+  if(path==='/status'&&request.method==='POST'){
+
+   const body=await request.json().catch(()=>null);
+
+   if(!body||!Array.isArray(body.devices)||body.devices.length<1||body.devices.length>12||body.devices.some(id=>typeof id!=='string'||id.length>200))return reply({error:'Provide 1–12 device IDs'},400);
+
+   const ids=[...new Set(body.devices)];
+
+   const r=await govee(env,'/user/devices');
+
+   const allowed=new Map((r.data||[]).filter(d=>d.sku===DEVICE_SKU).map(d=>[d.device,d]));
+
+   if(ids.some(id=>!allowed.has(id)))return reply({error:'Unknown fixture'},404);
+
+   const states={};
+
+   // Limit parallel upstream requests to three to reduce bursts.*
+
+   for(let offset=0;offset<ids.length;offset+=3){
+
+    await Promise.all(ids.slice(offset,offset+3).map(async id=>{
+
+     try{
+
+      const d=allowed.get(id);
+
+      const result=await govee(env,'/device/state','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device}});
+
+      const caps=result.payload?.capabilities||[];
+
+      const online=caps.find(c=>c.instance==='online'&&c.type==='devices.capabilities.online')?.state?.value;
+
+      const power=caps.find(c=>c.instance==='powerSwitch'&&c.type==='devices.capabilities.on_off')?.state?.value;
+      // Read the actual device-reported brightness; never substitute a commanded value.
+      const rawBrightness=caps.find(c=>c.instance==='brightness'&&c.type==='devices.capabilities.range')?.state?.value;
+      const brightness=Number.isInteger(rawBrightness)&&rawBrightness>=1&&rawBrightness<=100?rawBrightness:null;
+
+      states[id]={online:online===true,power:online===true&&(power===0||power===1)?Boolean(power):null,brightness:online===true?brightness:null};
+
+     }catch(e){states[id]={online:null,power:null,brightness:null,error:String(e.message||e)}}
+
+    }));
+
+   }
+
+   return reply({states,checkedAt:new Date().toISOString()});
+
+  }
+
+  if(path==='/control'&&request.method==='POST'){
+
+   const body=await request.json().catch(()=>null);
+
+   const allowed={powerSwitch:'devices.capabilities.on_off',brightness:'devices.capabilities.range',colorRgb:'devices.capabilities.color_setting',colorTemperatureK:'devices.capabilities.color_setting'};
+
+   if(!body||typeof body.device!=='string'||!Object.hasOwn(allowed,body.instance)||!Number.isInteger(body.value))return reply({error:'Invalid command'},400);
+
+   const limits={powerSwitch:[0,1],brightness:[1,100],colorRgb:[0,16777215],colorTemperatureK:[2000,9000]};
+
+   const [min,max]=limits[body.instance];if(body.value<min||body.value>max)return reply({error:'Value out of range'},400);
+
+   const r=await govee(env,'/user/devices');
+
+   const light=(r.data||[]).find(d=>d.sku===DEVICE_SKU&&d.device===body.device);
+
+   if(!light)return reply({error:'Fixture not found'},404);
+
+   const cap=(light.capabilities||[]).find(c=>c.type===allowed[body.instance]&&c.instance===body.instance);
+
+   if(!cap)return reply({error:'Fixture does not advertise this capability'},400);
+
+   const result=await govee(env,'/device/control','POST',{requestId:crypto.randomUUID(),payload:{sku:light.sku,device:light.device,capability:{type:allowed[body.instance],instance:body.instance,value:body.value}}});
+   // A manual change to a tracked fixture exempts it from sunrise shutoff.
+   if(env.DB){
+    const state=await getAuto(env);
+    if(state.active?.devices?.includes(body.device)){
+     state.active.devices=state.active.devices.filter(id=>id!==body.device);
+     if(!state.active.devices.length)state.active=null;
+     await putAuto(env,state);
+    }
+   }
+
+   return reply({ok:true,result});
+
+  }
+
+  return reply({error:'Not found'},404);
+
+ }catch(e){return reply({error:String(e.message||e)},502)}
+
+}};
