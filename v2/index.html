@@ -723,7 +723,7 @@ async function applyCommand(instance,valueFn,only){
       if(pairings[i]!==job.device)return;
       if(instance==='powerSwitch'){accepted.push(job);lights[i].power=value;liveStates[i]=Boolean(value)}
       if(instance==='brightness'){lights[i].brightness=value;liveBrightness[i]=value}
-      if(instance==='colorRgb'){lights[i].color='#'+Number(value).toString(16).padStart(6,'0');lights[i].mode='color';lights[i].power=1}
+      if(instance==='colorRgb'){/* keep the picked screen color; the bulb got ledRgb() of it */lights[i].mode='color';lights[i].power=1}
       if(instance==='colorTemperatureK'){lights[i].kelvin=value;lights[i].mode='kelvin';lights[i].power=1}
       draw();
     },(done,failures)=>commandFeedback(done+'/'+jobs.length+' accepted by cloud'+(failures.length?' · '+failures.length+' failed':'')));
@@ -737,7 +737,14 @@ async function applyCommand(instance,valueFn,only){
   finally{finishAction();if(retryAction)commandFeedback($('commandFeedback').textContent,true)}
 }
 function sendBrightness(){applyCommand('brightness',brightness)}
-function sendColor(){applyCommand('colorRgb',i=>parseInt(lights[i].color.slice(1),16))}
+// v2: what each swatch sends to the H601A. LEDs mix light linearly and the green chip is strong,
+// so dim or muted screen colors (#008000, hunter green) came out washed out or wrong. Each swatch
+// sends a full-strength LED mix of the same hue; brightness stays a separate setting. White and
+// warm white are unchanged so existing scenes look the same. Unknown colors are sent as-is.
+const LED_COLORS={'#ffffff':0xffffff,'#ffbc72':0xffbc72,'#ff0000':0xff0000,'#ff66a8':0xff1a6e,'#a855f7':0x8a1aff,
+  '#4263ff':0x1a2cff,'#20c6f4':0x00a8ff,'#008000':0x00ff00,'#355e3b':0x14ff3c,'#ffe348':0xffc800};
+function ledRgb(hex){const k=hex.toLowerCase();return Object.hasOwn(LED_COLORS,k)?LED_COLORS[k]:parseInt(hex.slice(1),16)}
+function sendColor(){applyCommand('colorRgb',i=>ledRgb(lights[i].color))}
 for(let i=0;i<12;i++){const opt=document.createElement('option');opt.value=i;opt.textContent=(i<6?'Kitchen ':'Living room ')+(i+1);$('markerChoice').append(opt)}
 function exportLumaConfig(){
   const config={format:'luma-studio-config',version:1,exportedAt:new Date().toISOString(),pairings,positions,scenes:readScenes(),lightStates:lights};
@@ -798,7 +805,7 @@ async function recallScene(i,skipConfirm=false,only=null){
   startAction();
   try{
     const sceneSteps=l=>!l.power?[{instance:'powerSwitch',value:0}]:[{instance:'powerSwitch',value:1},{instance:'brightness',value:l.brightness},
-      l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:parseInt(l.color.slice(1),16)}];
+      l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:ledRgb(l.color)}];
     const isNight=scene.name.trim().toLowerCase()==='night light';
     const jobs=scene.lights.map((l,j)=>({only:!only||only.includes(j),marker:j,device:devices[j],steps:sceneSteps(l),run:async()=>{
       const device=devices[j];
@@ -806,7 +813,7 @@ async function recallScene(i,skipConfirm=false,only=null){
       if(!l.power)return;
       await sendControl(device,'brightness',l.brightness);
       if(l.mode==='kelvin')await sendControl(device,'colorTemperatureK',l.kelvin);
-      else await sendControl(device,'colorRgb',parseInt(l.color.slice(1),16));
+      else await sendControl(device,'colorRgb',ledRgb(l.color));
     }})).filter(j=>j.only);
     // Night Light replaces the sunrise list itself below, so the batch must not untrack it afterwards.
     const outcome=await (batchReady()?(a,b,c)=>runBatch(a,b,c,isNight):runFixtureJobs)(jobs,job=>{
@@ -1060,7 +1067,7 @@ updateKelvinValue();
 async function loadSunriseStatus(){
  const status=document.getElementById('sunriseStatus');
  try{const x=await cloudRequest('/automation/sunrise');document.getElementById('sunriseEnabled').checked=x.enabled;
- status.textContent=(x.enabled?'On · ':'Off · ')+'15 min after sunrise'+(x.enabled&&x.activeCount?' · '+x.activeCount+' lights waiting':'')+(x.lastResult&&x.lastResult.failed?' · last run had '+x.lastResult.failed+' misses':'');}
+ status.textContent=(x.enabled?'On · ':'Off · ')+'15 min after sunrise'+(x.enabled&&x.activeCount?' · '+x.activeCount+(x.activeCount===1?' light':' lights')+' waiting':'')+(x.lastResult&&x.lastResult.failed?' · last run had '+x.lastResult.failed+' misses':'');}
  catch(e){status.textContent=cloudToken()?'Could not load: '+e.message:'Sign in to use this';}
 }
 // v2: Sunset on (Worker v5.5+). The scene's "on" lights are sent to the Worker as ready-made commands.
@@ -1076,7 +1083,7 @@ function sunsetSceneOptions(selectedName){
 function sunsetCommands(name){
  const scene=readScenes().find(s=>s.name===name);if(!scene)return null;
  return scene.lights.map((l,j)=>({l,device:pairings[j]})).filter(x=>x.l.power===1&&x.device).map(({l,device})=>({device,steps:[{instance:'powerSwitch',value:1},{instance:'brightness',value:l.brightness},
-  l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:parseInt(l.color.slice(1),16)}]}));
+  l.mode==='kelvin'?{instance:'colorTemperatureK',value:l.kelvin}:{instance:'colorRgb',value:ledRgb(l.color)}]}));
 }
 function sunsetText(x){
  if(!x.enabled)return 'Off · pick a scene and turn it on';
