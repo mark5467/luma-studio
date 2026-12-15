@@ -1,4 +1,4 @@
-// Shagbark Lights Worker v5.4.0 — batch control, cached inventory, Govee timeouts.
+// Shagbark Lights Worker v5.5.0 — batch control, cached inventory, Govee timeouts, sunset on.
 // Compatible with app v5.3.0 (per-light /control) and v5.4.0 (/batch).
 
 // Keep GOVEE_API_KEY and LUMA_ACCESS_TOKEN in Cloudflare Worker secrets.*
@@ -123,11 +123,11 @@ async function putAuto(env,state){
  await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind(AUTO_KEY,JSON.stringify(state)).run();
 }
 function localDate(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`}
-// NOAA-style solar calculation: UTC sunrise for the local calendar day.
-function sunriseUTC(dateString){
+// NOAA-style solar calculation: UTC time of sunrise or sunset for the local (Chicago) calendar day.
+function sunUTC(dateString,rising){
  const [year,month,day]=dateString.split('-').map(Number);
  const n=Math.floor((Date.UTC(year,month-1,day)-Date.UTC(year,0,0))/86400000);
- const lngHour=SUN_LON/15, t=n+(6-lngHour)/24;
+ const lngHour=SUN_LON/15, t=n+((rising?6:18)-lngHour)/24;
  const M=0.9856*t-3.289, rad=Math.PI/180;
  const L=((M+1.916*Math.sin(M*rad)+0.020*Math.sin(2*M*rad)+282.634)%360+360)%360;
  let RA=((Math.atan(0.91764*Math.tan(L*rad))/rad)%360+360)%360;
@@ -135,10 +135,15 @@ function sunriseUTC(dateString){
  const sinDec=0.39782*Math.sin(L*rad),cosDec=Math.cos(Math.asin(sinDec));
  const cosH=(Math.cos(90.833*rad)-sinDec*Math.sin(SUN_LAT*rad))/(cosDec*Math.cos(SUN_LAT*rad));
  if(cosH < -1 || cosH > 1)return null;
- const H=(360-Math.acos(cosH)/rad)/15;
- const UT=(H+RA-(0.06571*t)-6.622-lngHour);
- return Date.UTC(year,month-1,day)+UT*3600000;
+ const H=(rising?360-Math.acos(cosH)/rad:Math.acos(cosH)/rad)/15;
+ const UT=(((H+RA-(0.06571*t)-6.622-lngHour)%24)+24)%24;
+ // A summer sunset falls after midnight UTC: keep the event inside the local day (local midnight is 05:00-06:00 UTC).
+ let at=Date.UTC(year,month-1,day)+UT*3600000;
+ if(at<Date.UTC(year,month-1,day)+5*3600000)at+=86400000;
+ return at;
 }
+function sunriseUTC(dateString){return sunUTC(dateString,true)}
+function sunsetUTC(dateString){return sunUTC(dateString,false)}
 async function autoTick(env,now=new Date()){
  if(!env.DB||!env.GOVEE_API_KEY)return;
  const state=await getAuto(env);
@@ -173,8 +178,58 @@ async function autoTick(env,now=new Date()){
  state.lastResult={date:day,attempted:devices.length,failed:failed.length,failedDevices:failed,at:new Date().toISOString()};
  await putAuto(env,state);
 }
+// v5.5: Sunset on. The page stores a saved scene's "on" lights as ready-made commands;
+// the */5 cron sends them once per evening, within ~5 minutes of sunset + offset. It never turns lights off.
+const SUNSET_KEY='sunset_on_v1';
+async function getSunset(env){
+ const row=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind(SUNSET_KEY).first();
+ return row?JSON.parse(row.data):{enabled:false,offsetMinutes:0,sceneName:'',commands:[],lastRun:null,lastResult:null};
+}
+async function putSunset(env,state){
+ await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind(SUNSET_KEY,JSON.stringify(state)).run();
+}
+function validCommands(items){
+ return Array.isArray(items)&&items.length<=12&&!items.some(c=>!c||typeof c.device!=='string'||c.device.length>200||!Array.isArray(c.steps)||c.steps.length<1||c.steps.length>4||!c.steps.every(validStep)||c.steps[0].instance!=='powerSwitch'||c.steps[0].value!==1)&&new Set(items.map(c=>c.device)).size===items.length;
+}
+function nextSunset(state,now=new Date()){
+ for(let k=0;k<3;k++){
+  const day=localDate(new Date(now.getTime()+k*86400000)),at=sunsetUTC(day);
+  if(at===null)continue;
+  const target=at+state.offsetMinutes*60000;
+  if(state.lastRun!==day&&target+10*60000>now.getTime())return new Date(target).toISOString();
+ }
+ return null;
+}
+async function sunsetTick(env,now=new Date()){
+ if(!env.DB||!env.GOVEE_API_KEY)return;
+ const state=await getSunset(env);
+ if(!state.enabled||!state.commands?.length)return;
+ const day=localDate(now),sunset=sunsetUTC(day);
+ if(sunset===null)return;
+ const target=sunset+state.offsetMinutes*60000;
+ if(now.getTime()<target||now.getTime()>target+10*60000||state.lastRun===day)return;
+ // Claim tonight's run before sending, so overlapping cron runs cannot repeat it.
+ state.lastRun=day;
+ await putSunset(env,state);
+ const inv=await fixtures(env,state.commands.map(c=>c.device));
+ const ok=[],failed=[];
+ await Promise.all(state.commands.map(async c=>{
+  const light=inv.map.get(c.device);
+  if(!light){failed.push(c.device);return;}
+  try{for(const step of c.steps)await sendStep(env,light,step);ok.push(c.device);}
+  catch(e){failed.push(c.device);}
+ }));
+ state.lastResult={date:day,attempted:state.commands.length,failed:failed.length,failedDevices:failed,at:new Date().toISOString()};
+ await putSunset(env,state);
+ // A sunset Night Light is tracked for sunrise shutoff, exactly like tapping Night Light.
+ if(state.sceneName.trim().toLowerCase()==='night light'&&ok.length){
+  const auto=await getAuto(env);
+  auto.active={at:new Date().toISOString(),devices:ok};
+  await putAuto(env,auto);
+ }
+}
 export default {
- async scheduled(event,env,ctx){ctx.waitUntil(autoTick(env,event.scheduledTime?new Date(event.scheduledTime):new Date()));},
+ async scheduled(event,env,ctx){const when=event.scheduledTime?new Date(event.scheduledTime):new Date();ctx.waitUntil(Promise.allSettled([autoTick(env,when),sunsetTick(env,when)]));},
  async fetch(request,env,ctx){
  const started=Date.now();
 
@@ -254,6 +309,22 @@ export default {
    state.enabled=body.enabled;
    await putAuto(env,state);
    return reply({ok:true,enabled:state.enabled});
+  }
+  if(path==='/automation/sunset'&&request.method==='GET'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const state=await getSunset(env);
+   return reply({enabled:Boolean(state.enabled),offsetMinutes:state.offsetMinutes,sceneName:state.sceneName,lightCount:state.commands.length,nextRun:state.enabled?nextSunset(state):null,lastRun:state.lastRun,lastResult:state.lastResult});
+  }
+  if(path==='/automation/sunset'&&request.method==='PUT'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const body=await request.json().catch(()=>null);
+   if(!body||typeof body.enabled!=='boolean'||!Number.isInteger(body.offsetMinutes)||body.offsetMinutes<-90||body.offsetMinutes>90||typeof body.sceneName!=='string'||body.sceneName.length>45||!validCommands(body.commands))return reply({error:'Invalid sunset settings'},400);
+   if(body.enabled&&!body.commands.length)return reply({error:'That scene turns no lights on'},400);
+   if(body.commands.length){const inv=await fixtures(env,body.commands.map(c=>c.device));if(body.commands.some(c=>!inv.map.has(c.device)))return reply({error:'Unknown fixture'},404);}
+   const state=await getSunset(env);
+   Object.assign(state,{enabled:body.enabled,offsetMinutes:body.offsetMinutes,sceneName:body.sceneName,commands:body.commands});
+   await putSunset(env,state);
+   return reply({ok:true,enabled:state.enabled,nextRun:state.enabled?nextSunset(state):null});
   }
   if(path==='/automation/night-activated'&&request.method==='POST'){
    if(!env.DB)return reply({error:'Database not configured'},503);
