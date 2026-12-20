@@ -1,5 +1,6 @@
 import sys, os, json, threading, time, urllib.request, importlib.util
-os.environ.update(GOVEE_STATE_DIR='/tmp/gtest/state', BRIDGE_TOKEN_FILE='/tmp/gtest/token', BRIDGE_PORT='18056')
+import tempfile; _d=tempfile.mkdtemp(); os.makedirs(_d+'/state'); open(_d+'/token','w').write('tok'); open(_d+'/state/account.json','w').write(json.dumps({'client':'sbx','token':'t','accountId':'1','topic':'GA/acct','endpoint':'x'}))
+os.environ.update(GOVEE_STATE_DIR=_d+'/state', BRIDGE_TOKEN_FILE=_d+'/token', BRIDGE_PORT='18056')
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import goveeapp
 def ext(t): return {'deviceSettings':json.dumps({'topic':t}),'lastDeviceData':json.dumps({'online':True})}

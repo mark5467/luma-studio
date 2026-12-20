@@ -1,4 +1,4 @@
-// Shagbark Lights Worker v5.5.0 — batch control, cached inventory, Govee timeouts, sunset on.
+// Shagbark Lights Worker v5.6.0 — home bridge first (Govee app channel on the EliteDesk), Govee cloud second.
 // Compatible with app v5.3.0 (per-light /control) and v5.4.0 (/batch).
 
 // Keep GOVEE_API_KEY and LUMA_ACCESS_TOKEN in Cloudflare Worker secrets.*
@@ -71,6 +71,77 @@ async function untrack(env,devices){
  if(remaining.length===state.active.devices.length)return;
  state.active=remaining.length?{...state.active,devices:remaining}:null;
  await putAuto(env,state);
+}
+
+// v5.6: the EliteDesk bridge talks to the lights over Govee's app channel (the path the Govee Home
+// app uses), which stayed fast on Dec 18 when the public API stalled for most of the day.
+// It is reached through the LOCAL_BRIDGE binding (Workers VPC over a Cloudflare Tunnel, no public
+// address). Without the binding or BRIDGE_TOKEN, or when it does not answer in time, everything
+// goes over the Govee cloud exactly as in v5.5.
+const LOCAL_TIMEOUT_MS=2500;
+async function local(env,path,body){
+ if(!env.LOCAL_BRIDGE||!env.BRIDGE_TOKEN)return null;
+ try{
+  const r=await env.LOCAL_BRIDGE.fetch('http://localhost:8056'+path,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+env.BRIDGE_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(LOCAL_TIMEOUT_MS)});
+  if(!r.ok)return null;
+  return await r.json();
+ }catch(e){return null}
+}
+
+// Send commands: the bridge first; any light it could not confirm is sent over the Govee cloud.
+// A light the bridge sent to but did not confirm counts as done if the cloud then fails too.
+async function controlMany(env,items){
+ const results={},sentHome=new Set();
+ const lr=await local(env,'/batch',{commands:items});
+ let rest=items;
+ if(lr?.results){
+  rest=items.filter(c=>{
+   const r=lr.results[c.device];
+   if(r?.ok&&r.acked){results[c.device]={ok:true,steps:r.steps,ms:r.ms,via:'home'};return false;}
+   if(r?.ok)sentHome.add(c.device);
+   return true;
+  });
+ }
+ if(!rest.length)return results;
+ const homeOnly=c=>({ok:true,steps:c.steps.length,via:'home',confirmed:false});
+ let inv;
+ try{inv=await fixtures(env,rest.map(c=>c.device));}
+ catch(e){for(const c of rest)results[c.device]=sentHome.has(c.device)?homeOnly(c):{ok:false,steps:0,error:String(e.message||e)};return results;}
+ await Promise.all(rest.map(async c=>{
+  const light=inv.map.get(c.device),t0=Date.now();
+  if(!light){results[c.device]={ok:false,steps:0,error:'Unknown fixture'};return;}
+  let done=0;
+  try{for(const step of c.steps){await sendStep(env,light,step);done++;}results[c.device]={ok:true,steps:done,ms:Date.now()-t0,via:'cloud'};}
+  catch(e){results[c.device]=sentHome.has(c.device)?homeOnly(c):{ok:false,steps:done,ms:Date.now()-t0,error:String(e.message||e)};}
+ }));
+ return results;
+}
+
+// Read states: the bridge first; lights it has no fresh answer for are read from the Govee cloud.
+async function statusMany(env,ids){
+ const states={};
+ const lr=await local(env,'/status',{devices:ids});
+ if(lr?.states)for(const id of ids){const st=lr.states[id];if(st&&st.online!==null&&st.online!==undefined)states[id]={online:st.online,power:st.power,brightness:st.brightness,via:'home'};}
+ const rest=ids.filter(id=>!states[id]);
+ if(!rest.length)return states;
+ let allowed;
+ try{allowed=(await fixtures(env,rest)).map;}
+ catch(e){for(const id of rest)states[id]={online:null,power:null,brightness:null,error:String(e.message||e)};return states;}
+ await Promise.all(rest.map(async id=>{
+  const d=allowed.get(id);
+  if(!d){states[id]={online:null,power:null,brightness:null,error:'Unknown fixture'};return;}
+  try{
+   const result=await govee(env,'/device/state','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device}});
+   const caps=result.payload?.capabilities||[];
+   const online=caps.find(c=>c.instance==='online'&&c.type==='devices.capabilities.online')?.state?.value;
+   const power=caps.find(c=>c.instance==='powerSwitch'&&c.type==='devices.capabilities.on_off')?.state?.value;
+   // Read the actual device-reported brightness; never substitute a commanded value.
+   const rawBrightness=caps.find(c=>c.instance==='brightness'&&c.type==='devices.capabilities.range')?.state?.value;
+   const brightness=Number.isInteger(rawBrightness)&&rawBrightness>=1&&rawBrightness<=100?rawBrightness:null;
+   states[id]={online:online===true,power:online===true&&(power===0||power===1)?Boolean(power):null,brightness:online===true?brightness:null,via:'cloud'};
+  }catch(e){states[id]={online:null,power:null,brightness:null,error:String(e.message||e)}}
+ }));
+ return states;
 }
 
 const SESSION_SECONDS=90*24*60*60;
@@ -158,20 +229,18 @@ async function autoTick(env,now=new Date()){
  state.lastRun=day;
  await putAuto(env,state);
  const devices=[...new Set(state.active.devices)];
- const allowed=(await fixtures(env,devices)).map;
  const failed=[];
+ // Verify each light is online and currently on before sending off (home bridge first, then cloud).
+ const states=await statusMany(env,devices);
+ const toOff=[];
  for(const id of devices){
-  const d=allowed.get(id);
-  if(!d){failed.push(id);continue;}
-  try{
-   // Verify the light is online and currently on before sending off.
-   const r=await govee(env,'/device/state','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device}});
-   const caps=r.payload?.capabilities||[];
-   const online=caps.find(c=>c.instance==='online')?.state?.value;
-   const power=caps.find(c=>c.instance==='powerSwitch')?.state?.value;
-   if(online!==true||power!==1){if(power!==0)failed.push(id);continue;}
-   await govee(env,'/device/control','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device,capability:{type:'devices.capabilities.on_off',instance:'powerSwitch',value:0}}});
-  }catch(e){failed.push(id);}
+  const st=states[id];
+  if(st?.online!==true||st.power!==true){if(st?.power!==false)failed.push(id);continue;}
+  toOff.push(id);
+ }
+ if(toOff.length){
+  const res=await controlMany(env,toOff.map(id=>({device:id,steps:[{instance:'powerSwitch',value:0}]})));
+  for(const id of toOff)if(!res[id]?.ok)failed.push(id);
  }
  // Keep failed devices visible for diagnostics; do not repeatedly shut off manually reactivated lights.
  state.active=null;
@@ -211,14 +280,9 @@ async function sunsetTick(env,now=new Date()){
  // Claim tonight's run before sending, so overlapping cron runs cannot repeat it.
  state.lastRun=day;
  await putSunset(env,state);
- const inv=await fixtures(env,state.commands.map(c=>c.device));
  const ok=[],failed=[];
- await Promise.all(state.commands.map(async c=>{
-  const light=inv.map.get(c.device);
-  if(!light){failed.push(c.device);return;}
-  try{for(const step of c.steps)await sendStep(env,light,step);ok.push(c.device);}
-  catch(e){failed.push(c.device);}
- }));
+ const res=await controlMany(env,state.commands);
+ for(const c of state.commands)(res[c.device]?.ok?ok:failed).push(c.device);
  state.lastResult={date:day,attempted:state.commands.length,failed:failed.length,failedDevices:failed,at:new Date().toISOString()};
  await putSunset(env,state);
  // A sunset Night Light is tracked for sunrise shutoff, exactly like tapping Night Light.
@@ -449,44 +513,9 @@ export default {
    if(!body||!Array.isArray(body.devices)||body.devices.length<1||body.devices.length>12||body.devices.some(id=>typeof id!=='string'||id.length>200))return reply({error:'Provide 1–12 device IDs'},400);
 
    const ids=[...new Set(body.devices)];
-
-   const inv=await fixtures(env,ids),allowed=inv.map,inventoryMs=Date.now()-started;
-
-   if(ids.some(id=>!allowed.has(id)))return reply({error:'Unknown fixture'},404);
-
-   const states={};
-
-   // Read all fixtures at once (at most 12); one slow light no longer delays the others.
-
-   {
-
-    await Promise.all(ids.map(async id=>{
-
-     try{
-
-      const d=allowed.get(id);
-
-      const result=await govee(env,'/device/state','POST',{requestId:crypto.randomUUID(),payload:{sku:d.sku,device:d.device}});
-
-      const caps=result.payload?.capabilities||[];
-
-      const online=caps.find(c=>c.instance==='online'&&c.type==='devices.capabilities.online')?.state?.value;
-
-      const power=caps.find(c=>c.instance==='powerSwitch'&&c.type==='devices.capabilities.on_off')?.state?.value;
-      // Read the actual device-reported brightness; never substitute a commanded value.
-      const rawBrightness=caps.find(c=>c.instance==='brightness'&&c.type==='devices.capabilities.range')?.state?.value;
-      const brightness=Number.isInteger(rawBrightness)&&rawBrightness>=1&&rawBrightness<=100?rawBrightness:null;
-
-      states[id]={online:online===true,power:online===true&&(power===0||power===1)?Boolean(power):null,brightness:online===true?brightness:null};
-
-     }catch(e){states[id]={online:null,power:null,brightness:null,error:String(e.message||e)}}
-
-    }));
-
-   }
-
-   return reply({states,checkedAt:new Date().toISOString(),fastControl:true,batch:true,timings:{inventoryMs,inventorySource:inv.source,stateMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
-
+   const states=await statusMany(env,ids);
+   if(Object.values(states).some(st=>st.error==='Unknown fixture'))return reply({error:'Unknown fixture'},404);
+   return reply({states,checkedAt:new Date().toISOString(),fastControl:true,batch:true,timings:{totalMs:Date.now()-started}});
   }
 
   if(path==='/control'&&request.method==='POST'){
@@ -497,20 +526,14 @@ export default {
 
    if(!validStep(body))return reply({error:'Value out of range'},400);
 
-   const inv=await fixtures(env,[body.device]),inventoryMs=Date.now()-started;
-
-   const light=inv.map.get(body.device);
-
-   if(!light)return reply({error:'Fixture not found'},404);
-
-   let result;
-   try{result=await sendStep(env,light,body);}
-   catch(e){if(/advertise/.test(e.message))return reply({error:e.message},400);throw e;}
+   const result=(await controlMany(env,[{device:body.device,steps:[{instance:body.instance,value:body.value}]}]))[body.device];
+   if(result?.error==='Unknown fixture')return reply({error:'Fixture not found'},404);
+   if(!result?.ok){if(/advertise/.test(result?.error||''))return reply({error:result.error},400);throw new Error(result?.error||'Control failed');}
 
    // Before replying (as in v5.2.1): the app may call /automation/night-activated next.
    await untrack(env,[body.device]).catch(()=>{});
 
-   return reply({ok:true,result,fastControl:true,timings:{inventoryMs,inventorySource:inv.source,controlMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
+   return reply({ok:true,result,fastControl:true,timings:{totalMs:Date.now()-started}});
 
   }
 
@@ -524,20 +547,8 @@ export default {
 
    if(!Array.isArray(items)||items.length<1||items.length>12||items.some(c=>!c||typeof c.device!=='string'||c.device.length>200||!Array.isArray(c.steps)||c.steps.length<1||c.steps.length>4||!c.steps.every(validStep))||new Set(items.map(c=>c.device)).size!==items.length)return reply({error:'Invalid batch'},400);
 
-   const inv=await fixtures(env,items.map(c=>c.device)),inventoryMs=Date.now()-started;
-
-   if(items.some(c=>!inv.map.has(c.device)))return reply({error:'Unknown fixture'},404);
-
-   const results={};
-
-   await Promise.all(items.map(async c=>{
-    const light=inv.map.get(c.device),t0=Date.now();
-    let done=0;
-    try{
-     for(const step of c.steps){await sendStep(env,light,step);done++;}
-     results[c.device]={ok:true,steps:done,ms:Date.now()-t0};
-    }catch(e){results[c.device]={ok:false,steps:done,ms:Date.now()-t0,error:String(e.message||e)};}
-   }));
+   const results=await controlMany(env,items);
+   if(Object.values(results).some(r=>r.error==='Unknown fixture'))return reply({error:'Unknown fixture'},404);
 
    // Any fixture that received at least one command counts as manually changed.
    const touched=items.filter(c=>results[c.device].steps>0).map(c=>c.device);
@@ -545,7 +556,7 @@ export default {
 
    const failed=Object.values(results).filter(r=>!r.ok).length;
 
-   return reply({ok:failed===0,results,fastControl:true,batch:true,timings:{inventoryMs,inventorySource:inv.source,controlMs:Date.now()-started-inventoryMs,totalMs:Date.now()-started}});
+   return reply({ok:failed===0,results,fastControl:true,batch:true,timings:{totalMs:Date.now()-started}});
 
   }
 
