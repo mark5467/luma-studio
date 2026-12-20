@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Run once as root: sudo govee-login
+Asks for the Govee account email + password (password hidden), logs in, and saves
+them root-only for the bridge. Prints nothing secret."""
+import getpass, grp, json, os, pwd, subprocess, sys
+sys.path.insert(0, '/opt/shagbark-govee')
+import goveeapp
+
+STATE = '/var/lib/shagbark-govee'
+if os.geteuid() != 0:
+    sys.exit('Run with sudo: sudo govee-login')
+email = input('Govee email: ').strip()
+pw = getpass.getpass('Govee password (hidden): ')
+try:
+    acct = goveeapp.login(email, pw)
+except goveeapp.NeedCode:
+    code = input('Govee just emailed you a code. Enter it: ').strip()
+    acct = goveeapp.login(email, pw, code)
+uid, gid = pwd.getpwnam('goveebr').pw_uid, grp.getgrnam('goveebr').gr_gid
+os.makedirs(STATE, mode=0o700, exist_ok=True)
+goveeapp.p12_to_pem(acct['p12'], acct['p12Pass'], STATE)
+goveeapp.save_state(STATE, acct)
+devs = [d for d in goveeapp.device_list(acct, STATE) if d.get('sku') == 'H601A']
+for f in os.listdir(STATE):
+    os.chown(os.path.join(STATE, f), uid, gid)
+os.chown(STATE, uid, gid)
+fd = os.open(goveeapp.CRED_FILE + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+with os.fdopen(fd, 'w') as f:
+    json.dump({'email': email, 'password': pw}, f)
+os.chown(goveeapp.CRED_FILE + '.tmp', 0, gid)
+os.replace(goveeapp.CRED_FILE + '.tmp', goveeapp.CRED_FILE)
+print('OK: Govee login saved. Found %d H601A lights. Next: sudo govee-check --blink' % len(devs))
+subprocess.run(['systemctl', 'restart', 'shagbark-govee'])

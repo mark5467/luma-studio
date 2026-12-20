@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Proof test over the Govee app channel: sudo govee-check [--blink]
+Asks every H601A for its status (changes nothing). With --blink, turns the
+first light off then back on and reports whether it answered."""
+import json, os, ssl, subprocess, sys, threading, time
+sys.path.insert(0, '/opt/shagbark-govee')
+import goveeapp
+import paho.mqtt.client as mqtt
+
+STATE = '/var/lib/shagbark-govee'
+# The bridge uses the same Govee client id; pause it so the two don't kick each other off.
+subprocess.run(['systemctl', 'stop', 'shagbark-govee'])
+acct = goveeapp.load_state(STATE)
+devs = {}
+for d in goveeapp.device_list(acct, STATE):
+    if d.get('sku') != 'H601A':
+        continue
+    s = json.loads((d.get('deviceExt') or {}).get('deviceSettings') or '{}')
+    if s.get('topic'):
+        devs[d['device']] = (d.get('deviceName') or d['device'][-5:], s['topic'])
+seen, acks, ready = {}, set(), threading.Event()
+def on_msg(_c, _u, m):
+    p = json.loads(m.payload); p = json.loads(p['msg']) if isinstance(p.get('msg'), str) else p.get('msg', p)
+    if p.get('device') in devs:
+        seen.setdefault(p['device'], time.time())
+    acks.add(p.get('transaction'))
+cid = 'AP/%s/%s' % (acct['accountId'], acct['client'])
+try:
+    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id=cid)
+except AttributeError:
+    c = mqtt.Client(client_id=cid)
+c.tls_set(certfile=STATE + '/iot-cert.pem', keyfile=STATE + '/iot-key.pem', tls_version=ssl.PROTOCOL_TLS_CLIENT)
+c.on_message = on_msg
+c.on_connect = lambda cl, *_a: (cl.subscribe(acct['topic']), ready.set())
+t0 = time.time(); c.connect(acct['endpoint'], 8883, 60); c.loop_start()
+if not ready.wait(10):
+    subprocess.run(['systemctl', 'start', 'shagbark-govee'])
+    sys.exit('FAIL: could not connect to the Govee app channel')
+print('Connected to Govee app channel in %.1f s. %d lights listed.' % (time.time() - t0, len(devs)))
+def send(topic, cmd, data, typ):
+    tx = 'v_%d' % (time.time() * 1e6)
+    c.publish(topic, json.dumps({'msg': {'cmd': cmd, 'cmdVersion': 0, 'data': data, 'transaction': tx, 'type': typ, 'accountTopic': acct['topic']}}))
+    return tx
+t1 = time.time()
+for dev, (_n, topic) in devs.items():
+    send(topic, 'status', {}, 0)
+time.sleep(3)
+print('Status answers: %d of %d within 3 s' % (len(seen), len(devs)))
+for dev, (name, _t) in devs.items():
+    print('  %-24s %s' % (name, ('%.2f s' % (seen[dev] - t1)) if dev in seen else 'no answer'))
+if '--blink' in sys.argv and devs:
+    dev, (name, topic) = next(iter(devs.items()))
+    for val in (0, 1):
+        t = time.time(); tx = send(topic, 'turn', {'val': val}, 1)
+        while tx not in acks and time.time() - t < 4:
+            time.sleep(0.05)
+        print('Blink %s %s: %s' % (name, 'off' if val == 0 else 'on', ('acked in %.2f s' % (time.time() - t)) if tx in acks else 'no ack in 4 s (watch the light)'))
+        time.sleep(2)
+c.loop_stop(); c.disconnect()
+subprocess.run(['systemctl', 'start', 'shagbark-govee'])
+print('Bridge started.')
