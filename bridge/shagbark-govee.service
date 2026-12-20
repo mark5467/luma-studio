@@ -1,0 +1,23 @@
+[Unit]
+Description=Shagbark Govee bridge (Govee app channel for the H601A lights)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/shagbark-govee/account.json
+
+[Service]
+User=goveebr
+Group=goveebr
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -I /opt/shagbark-govee/govee-bridge.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/shagbark-govee
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
