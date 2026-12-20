@@ -81,12 +81,16 @@ async function untrack(env,devices){
 const LOCAL_TIMEOUT_MS=2500;
 async function local(env,path,body){
  if(!env.LOCAL_BRIDGE||!env.BRIDGE_TOKEN)return null;
+ const t0=Date.now();
  try{
   const r=await env.LOCAL_BRIDGE.fetch('http://localhost:8056'+path,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+env.BRIDGE_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(LOCAL_TIMEOUT_MS)});
-  if(!r.ok)return null;
-  return await r.json();
- }catch(e){return null}
+  if(!r.ok){lastBridge={at:new Date().toISOString(),path,ok:false,ms:Date.now()-t0,error:'HTTP '+r.status+' '+(await r.text().catch(()=>'')).slice(0,200)};console.log('bridge',JSON.stringify(lastBridge));return null;}
+  const j=await r.json();
+  lastBridge={at:new Date().toISOString(),path,ok:true,ms:Date.now()-t0};
+  return j;
+ }catch(e){lastBridge={at:new Date().toISOString(),path,ok:false,ms:Date.now()-t0,error:String(e?.message||e)};console.log('bridge',JSON.stringify(lastBridge));return null}
 }
+let lastBridge=null;
 
 // Send commands: the bridge first; any light it could not confirm is sent over the Govee cloud.
 // A light the bridge sent to but did not confirm counts as done if the cloud then fails too.
@@ -403,6 +407,9 @@ export default {
    return reply({ok:true,activeCount:ids.length});
   }
   if(path==='/auth/session'&&request.method==='GET')return reply({ok:true});
+
+  // Is the home bridge reachable? Shows the last bridge error seen by this Worker instance.
+  if(path==='/bridge/health'&&request.method==='GET'){const h=await local(env,'/health');return reply({configured:Boolean(env.LOCAL_BRIDGE&&env.BRIDGE_TOKEN),bridge:h,last:lastBridge});}
 
   if(path==='/auth/logout'&&request.method==='POST'){
 
