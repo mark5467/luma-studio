@@ -102,6 +102,7 @@ export function makeGovee(house, cfg, r, stats) {
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
   return async function goveeFetch(url, opts = {}) {
     const signal = opts.signal;
+    if (String(url).includes('api.pushover.net')) { stats.alerts = (stats.alerts || 0) + 1; stats.alertText = String(opts.body); return new Response('{"status":1}', { status: 200 }); }
     stats.goveeCalls++;
     const path = String(url).split('/router/api/v1')[1] || '';
     const body = opts.body ? JSON.parse(opts.body) : null;
@@ -179,9 +180,9 @@ export function makeBridge(house, cfg, r, stats) {
       if (path === '/health') { await sleep(half(), signal); return json({ ok: true, mqtt: true, devices: known.size }); }
       if (path === '/batch') {
         const cmds = body.commands;
-        if (cmds.some(c => !known.has(c.device))) { await sleep(half(), signal); return json({ error: 'Invalid or unknown batch' }, 400); }
-        const t0 = Date.now(), acks = [];
-        for (const c of cmds) {
+        if (cfg.oldBridge && cmds.some(c => !known.has(c.device))) { await sleep(half(), signal); return json({ error: 'Invalid or unknown batch' }, 400); }
+        const t0 = Date.now(), acks = [], unknown = cmds.filter(c => !known.has(c.device));
+        for (const c of cmds.filter(c => known.has(c.device))) {
           const light = house.lights.get(c.device);
           const delivered = light.online && r() >= (cfg.deliverLoss ?? 0.01);
           const at = r.lognormal(150, 0.5);
@@ -197,21 +198,22 @@ export function makeBridge(house, cfg, r, stats) {
         await sleep(waitUntil, signal);
         await sleep(half(), signal);
         if (cfg.mode === 'badJson') return new Response('{"ok":true,"results":{', { status: 200 });
-        return json({ ok: true, via: 'app-channel', results: Object.fromEntries(acks.map(a => [a.c.device, { ok: true, steps: a.c.steps.length, acked: a.acked, ms: Date.now() - t0 }])) });
+        return json({ ok: !unknown.length, via: 'app-channel', results: Object.fromEntries([...acks.map(a => [a.c.device, { ok: true, steps: a.c.steps.length, acked: a.acked, ms: Date.now() - t0 }]), ...unknown.map(c => [c.device, { ok: false, steps: 0, acked: false, error: 'Unknown fixture', ms: 0 }])]) });
       }
       if (path === '/status') {
         const ids = body.devices;
-        if (ids.some(id => !known.has(id))) { await sleep(half(), signal); return json({ error: 'Provide 1-12 known device IDs' }, 400); }
+        if (cfg.oldBridge && ids.some(id => !known.has(id))) { await sleep(half(), signal); return json({ error: 'Provide 1-12 known device IDs' }, 400); }
         const t0 = Date.now(), out = {};
         let slowest = 0;
-        for (const id of ids) {
+        for (const id of ids.filter(id => known.has(id))) {
           const light = house.lights.get(id);
           const answers = light.online && r() >= (cfg.statusLoss ?? 0.02);
           const at = r.lognormal(200, 0.5);
           if (answers && at < 1500) { cache.set(id, { power: light.power === 1, brightness: light.brightness, at: t0 }); slowest = Math.max(slowest, at); }
         }
-        await sleep(ids.every(id => cache.get(id)?.at === t0) ? slowest : 1500, signal);
+        await sleep(ids.filter(id => known.has(id)).every(id => cache.get(id)?.at === t0) ? slowest : 1500, signal);
         for (const id of ids) {
+          if (!known.has(id)) { out[id] = { online: null, power: null, brightness: null }; continue; }
           const st = cache.get(id);
           // Real bridge: anything heard in the last 5 min counts as online; otherwise the inventory flag.
           const fresh = st && st.at >= t0 - 300000;
@@ -272,7 +274,7 @@ export function makeWorld(spec, seed) {
   const govee = makeGovee(house, govCfg, r, stats);
   globalThis.fetch = (url, opts) => runtimeFetch(govee, url, opts);
   const d1 = new FakeD1(spec.d1 || {}, r, stats);
-  const env = { GOVEE_API_KEY: 'test-key', LUMA_ACCESS_TOKEN: 'z'.repeat(64), HOUSEHOLD_PASSWORD: 'correct horse', DB: d1 };
+  const env = { GOVEE_API_KEY: 'test-key', LUMA_ACCESS_TOKEN: 'z'.repeat(64), HOUSEHOLD_PASSWORD: 'correct horse', DB: d1, PUSHOVER_TOKEN: 'pt', PUSHOVER_USER: 'pu' };
   if (spec.bridge?.mode !== 'none') {
     const br = makeBridge(house, brCfg, r, stats);
     env.LOCAL_BRIDGE = { fetch: (url, opts) => runtimeFetch(br.fetch, url, opts) };

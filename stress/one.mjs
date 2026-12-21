@@ -154,11 +154,20 @@ function dayTarget(day, rising, offsetMin) { return SUN.sunUTC(day, rising) + of
 // Simulated cron slots around the target: Cloudflare runs */5 on the 5-minute marks, sometimes late or skipped.
 function cronSlots(target, world) {
   const first = Math.ceil(target / 300000) * 300000, slots = [];
-  for (let t = first - 300000; t <= target + 15 * 60000; t += 300000) {
+  for (let t = first - 300000; t <= target + (spec.windowMin ?? 70) * 60000; t += 300000) {
     if (world.r() < (spec.cronSkip ?? 0)) continue;
     slots.push(new Date(t + (spec.cronLateMs ? world.r() * spec.cronLateMs : 0)));
   }
   return slots;
+}
+// spec.outageMin: home bridge and Govee are both unreachable for the first N minutes after the event.
+let saved = null;
+function outage(slot, target) {
+  if (!spec.outageMin) return;
+  const w = globalThis.__world;
+  saved ??= { down: w.govCfg.down, mode: w.brCfg.mode };
+  const inOutage = slot.getTime?.() < target + spec.outageMin * 60000;
+  w.govCfg.down = inOutage ? true : saved.down; w.brCfg.mode = inOutage ? 'down' : saved.mode;
 }
 async function sunrise(world, worker) {
   const end = Date.now() + spec.durationMs;
@@ -170,11 +179,13 @@ async function sunrise(world, worker) {
     world.d1.put('night_sunrise_v1', { enabled: true, active: { at: new Date(target - 8 * 3600000).toISOString(), devices: tracked }, lastRun: null });
     const slots = cronSlots(target, world);
     // Overlapping cron runs (Cloudflare can deliver the same tick twice) are run together.
-    for (const s of slots) await Promise.all([cron(world, worker, s), ...(spec.dupCron ? [cron(world, worker, s)] : [])]);
+    for (const s of slots) { outage(s, target); await Promise.all([cron(world, worker, s), ...(spec.dupCron ? [cron(world, worker, s)] : [])]); }
+    outage(Infinity, 0);
     await sleep(5000);
     const st = world.d1.get('night_sunrise_v1');
     const off = tracked.filter(id => world.house.lights.get(id).power === 0).length;
-    const v = off === 6 ? 'good' : `${6 - off}/6 lights left ON at sunrise (lastResult failed=${st?.lastResult?.failed ?? 'none'}, ran=${st?.lastRun === d})`;
+    const alerted = (world.stats.alerts || 0) > (world.__alerts || 0); world.__alerts = world.stats.alerts || 0;
+    const v = off === 6 ? 'good' : `${6 - off}/6 lights left ON at sunrise, ${alerted ? 'alert sent' : 'NO ALERT'} (attempts=${st?.lastResult?.attempts ?? 'none'})`;
     out.actions++; bump(out.verdicts, v); if (off === 6) out.good++;
     day = new Date(day.getTime() + 86400000);
   }
@@ -187,12 +198,14 @@ async function sunset(world, worker) {
   while (Date.now() < end) {
     const d = SUN.localDate(day), target = dayTarget(d, false, 0);
     for (const id of lights) world.house.lights.get(id).power = 0;
-    for (const s of cronSlots(target, world)) await Promise.all([cron(world, worker, s), ...(spec.dupCron ? [cron(world, worker, s)] : [])]);
+    for (const s of cronSlots(target, world)) { outage(s, target); await Promise.all([cron(world, worker, s), ...(spec.dupCron ? [cron(world, worker, s)] : [])]); }
+    outage(Infinity, 0);
     await sleep(5000);
     const on = lights.filter(id => world.house.lights.get(id).power === 1).length;
     const auto = world.d1.get('night_sunrise_v1');
     const tracked = auto?.active?.devices?.length || 0;
-    const v = on === 6 && tracked === 6 ? 'good' : `${on}/6 came ON at sunset, ${tracked} tracked for sunrise`;
+    const alerted = (world.stats.alerts || 0) > (world.__alerts || 0); world.__alerts = world.stats.alerts || 0;
+    const v = on === 6 && tracked === 6 ? 'good' : `${on}/6 came ON at sunset, ${tracked} tracked for sunrise, ${alerted ? 'alert sent' : 'NO ALERT'}`;
     out.actions++; bump(out.verdicts, v); if (v === 'good') out.good++;
     day = new Date(day.getTime() + 86400000);
   }
@@ -288,6 +301,7 @@ async function fuzz(world, worker) {
 const KINDS = { mix, twoPhones, sliderSpam, stalePairing, sunrise, sunset, raceToggle, raceSunriseTap, scenesConflict, loginLockout, fuzz };
 
 const world = makeWorld(spec, seed);
+globalThis.__world = world;
 setupSession(world);
 const worker = await loadWorker();
 const t0 = Date.now();

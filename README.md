@@ -2,6 +2,11 @@
 
 Phone web app (index.html, served by GitHub Pages) → Cloudflare Worker `luma-govee-bridge` (worker/luma-govee-bridge.js) → Govee cloud API → 12 Govee H601A lights.
 
+## v5.7.0 (Dec 2026): automations retry, one bad light no longer fails a scene
+- Sunrise off and sunset on: lights the first try missed are retried on every 5-minute cron for an hour (was one try). A light changed by hand meanwhile is left alone. If any are still unconfirmed after the hour, one Pushover alert names them (only when Worker secrets `PUSHOVER_TOKEN` and `PUSHOVER_USER` are set; without them it just retries).
+- An unknown light id (e.g. a light re-added in the Govee app while a phone keeps the old pairing) fails only that light. `/batch` and `/status` no longer answer 404 for the whole action. The EliteDesk bridge does the same (bridge/govee-bridge.py), so the other lights stay on the fast home path.
+- Found by the simulated overnight stress test in `stress/` (no live calls).
+
 ## v5.4.0 (Dec 2026): faster on/off
 - Worker remembers the fixture list for an hour instead of downloading it before every command (was 2 Govee calls per light per setting).
 - New `/batch` endpoint: one request per action; all lights in parallel, each light's steps in order.
