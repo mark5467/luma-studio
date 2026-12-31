@@ -1,6 +1,7 @@
-// Shagbark Lights Worker v5.7.0 — home bridge first (Govee app channel on the EliteDesk), Govee cloud second.
+// Shagbark Lights Worker v5.8.0 — home bridge first (Govee app channel on the EliteDesk), Govee cloud second.
 // v5.7: sunrise off / sunset on retry missed lights for an hour, then send a Pushover alert;
 // a light id the Worker does not know fails only that light, not the whole action.
+// v5.8: kitchen off at sunrise: turns chosen lights off every morning, however they were turned on.
 // Compatible with app v5.3.0 (per-light /control) and v5.4.0 (/batch).
 
 // Keep GOVEE_API_KEY and LUMA_ACCESS_TOKEN in Cloudflare Worker secrets.*
@@ -70,6 +71,9 @@ async function untrack(env,devices){
  // Someone changed these lights by hand: a pending sunset retry must not switch them back on.
  const sun=await getSunset(env);
  if(sun.remaining?.length&&sun.remaining.some(id=>devices.includes(id))){sun.remaining=sun.remaining.filter(id=>!devices.includes(id));await putSunset(env,sun);}
+ // Same for a pending kitchen-off retry: a light someone just used is left alone.
+ const kit=await getKitchen(env);
+ if(kit.remaining?.some(id=>devices.includes(id))){kit.remaining=kit.remaining.filter(id=>!devices.includes(id));await putKitchen(env,kit);}
  const state=await getAuto(env);
  if(!state.active?.devices?.length)return;
  const remaining=state.active.devices.filter(id=>!devices.includes(id));
@@ -285,6 +289,58 @@ async function autoTick(env,now=new Date()){
  }
  await putAuto(env,fresh);
 }
+// v5.8: Kitchen off at sunrise. Unlike the Night Light shutoff above, this does not care how a light was
+// turned on (tap, scene, wall switch, Govee app). Once each morning at sunrise + offset, lights that are on go off;
+// misses are retried for an hour. A light turned on in the app after that first try stays on.
+const KITCHEN_KEY='kitchen_sunrise_v1';
+async function getKitchen(env){
+ const row=await env.DB.prepare('SELECT data FROM household_settings WHERE id=?').bind(KITCHEN_KEY).first();
+ return row?JSON.parse(row.data):{enabled:false,devices:[],lastRun:null,remaining:[],lastResult:null};
+}
+async function putKitchen(env,state){
+ await env.DB.prepare('INSERT INTO household_settings(id,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=CURRENT_TIMESTAMP').bind(KITCHEN_KEY,JSON.stringify(state)).run();
+}
+function nextKitchen(state,now=new Date()){
+ for(let k=0;k<3;k++){
+  const day=localDate(new Date(now.getTime()+k*86400000)),at=sunriseUTC(day);
+  if(at===null||state.lastRun===day)continue;
+  const target=at+SUN_OFFSET_MIN*60000;
+  if(target+AUTO_RETRY_MIN*60000>=now.getTime())return new Date(target).toISOString();
+ }
+ return null;
+}
+async function kitchenTick(env,now=new Date()){
+ if(!env.DB||!env.GOVEE_API_KEY)return;
+ const state=await getKitchen(env);
+ if(!state.enabled||!state.devices?.length)return;
+ const day=localDate(now),sunrise=sunriseUTC(day);
+ if(sunrise===null)return;
+ const target=sunrise+SUN_OFFSET_MIN*60000,last=target+AUTO_RETRY_MIN*60000;
+ if(now.getTime()<target||now.getTime()>last)return;
+ if(state.lastRun===day&&!state.remaining?.length)return;
+ if(state.lastRun!==day){state.lastRun=day;state.remaining=[...state.devices];state.attempts=0;}
+ state.attempts=(state.attempts||0)+1;
+ // Claim the attempt before commands so overlapping cron runs do not stack up.
+ await putKitchen(env,state);
+ const wanted=[...state.remaining],states=await statusMany(env,wanted);
+ const isOff=id=>states[id]?.online===true&&states[id].power===false;
+ // No power at the wall switch: not lit, so keep checking but do not raise an alert about it.
+ const noPower=id=>states[id]?.online===false;
+ const toOff=wanted.filter(id=>!isOff(id)&&!noPower(id));
+ const res=toOff.length?await controlMany(env,toOff.map(id=>({device:id,steps:[{instance:'powerSwitch',value:0}]}))):{};
+ const failed=wanted.filter(id=>!isOff(id)&&(noPower(id)||!res[id]?.ok));
+ // Re-read: settings may have changed, and lights used by hand meanwhile were dropped.
+ const fresh=await getKitchen(env),still=new Set(fresh.remaining||[]);
+ const remaining=failed.filter(id=>still.has(id)),lit=remaining.filter(id=>!noPower(id));
+ const finalTry=now.getTime()+5*60000>last;
+ fresh.lastRun=day;fresh.attempts=state.attempts;fresh.remaining=finalTry||!fresh.enabled?[]:remaining;
+ fresh.lastResult={date:day,checked:wanted.length,turnedOff:toOff.filter(id=>res[id]?.ok).length,failed:lit.length,noPower:remaining.length-lit.length,attempts:state.attempts,at:new Date().toISOString(),gaveUp:Boolean(lit.length&&finalTry)};
+ await putKitchen(env,fresh);
+ if(lit.length&&finalTry){
+  const names=await lightNames(env,lit);
+  await alert(env,'Lights: kitchen off failed',`${lit.length} kitchen light(s) could not be confirmed off an hour after sunrise: ${names.join(', ')}. Tried ${state.attempts} times.`);
+ }
+}
 // v5.5: Sunset on. The page stores a saved scene's "on" lights as ready-made commands;
 // the */5 cron sends them once per evening, within ~5 minutes of sunset + offset. It never turns lights off.
 const SUNSET_KEY='sunset_on_v1';
@@ -355,7 +411,7 @@ async function sunsetTick(env,now=new Date()){
  }
 }
 export default {
- async scheduled(event,env,ctx){const when=event.scheduledTime?new Date(event.scheduledTime):new Date();ctx.waitUntil(Promise.allSettled([autoTick(env,when),sunsetTick(env,when)]));},
+ async scheduled(event,env,ctx){const when=event.scheduledTime?new Date(event.scheduledTime):new Date();ctx.waitUntil(Promise.allSettled([autoTick(env,when),kitchenTick(env,when),sunsetTick(env,when)]));},
  async fetch(request,env,ctx){
  const started=Date.now();
 
@@ -435,6 +491,26 @@ export default {
    state.enabled=body.enabled;
    await putAuto(env,state);
    return reply({ok:true,enabled:state.enabled});
+  }
+  if(path==='/automation/kitchen-off'&&request.method==='GET'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const state=await getKitchen(env);
+   return reply({enabled:Boolean(state.enabled),offsetMinutes:SUN_OFFSET_MIN,lightCount:state.devices.length,nextRun:state.enabled?nextKitchen(state):null,lastRun:state.lastRun,lastResult:state.lastResult});
+  }
+  if(path==='/automation/kitchen-off'&&request.method==='PUT'){
+   if(!env.DB)return reply({error:'Database not configured'},503);
+   const body=await request.json().catch(()=>null);
+   if(!body||typeof body.enabled!=='boolean'||!Array.isArray(body.devices)||body.devices.length>12||body.devices.some(id=>typeof id!=='string'||id.length>200)||new Set(body.devices).size!==body.devices.length)return reply({error:'Invalid kitchen settings'},400);
+   if(body.enabled&&!body.devices.length)return reply({error:'No kitchen lights given'},400);
+   if(body.devices.length){const inv=await fixtures(env,body.devices);if(body.devices.some(id=>!inv.map.has(id)))return reply({error:'Unknown fixture'},404);}
+   const state=await getKitchen(env);
+   // Turned on after this morning's time: start tomorrow, never switch the room off mid-morning.
+   const now=new Date(),day=localDate(now),at=sunriseUTC(day);
+   if(body.enabled&&!state.enabled&&at!==null&&now.getTime()>=at+SUN_OFFSET_MIN*60000){state.lastRun=day;state.remaining=[];}
+   if(!body.enabled)state.remaining=[];
+   Object.assign(state,{enabled:body.enabled,devices:body.devices});
+   await putKitchen(env,state);
+   return reply({ok:true,enabled:state.enabled,nextRun:state.enabled?nextKitchen(state):null});
   }
   if(path==='/automation/sunset'&&request.method==='GET'){
    if(!env.DB)return reply({error:'Database not configured'},503);

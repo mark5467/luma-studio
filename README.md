@@ -2,6 +2,11 @@
 
 Phone web app (index.html, served by GitHub Pages) → Cloudflare Worker `luma-govee-bridge` (worker/luma-govee-bridge.js) → Govee cloud API → 12 Govee H601A lights.
 
+## v5.8.0 (Dec 2026): kitchen off at sunrise
+- New switch: the 6 kitchen lights go off 15 minutes after sunrise every morning, however they were turned on. The older sunrise switch only covers lights the Night Light button turned on.
+- Misses are retried for an hour. A light turned on in the app after the first try stays on. Lights with no power at the wall are not reported as failures.
+- Endpoints: `GET/PUT /automation/kitchen-off`, stored in D1 `household_settings` id `kitchen_sunrise_v1`. Test: `node worker/test-kitchen-off.mjs`.
+
 ## v5.7.0 (Dec 2026): automations retry, one bad light no longer fails a scene
 - Sunrise off and sunset on: lights the first try missed are retried on every 5-minute cron for an hour (was one try). A light changed by hand meanwhile is left alone. If any are still unconfirmed after the hour, one Pushover alert names them (only when Worker secrets `PUSHOVER_TOKEN` and `PUSHOVER_USER` are set; without them it just retries).
 - An unknown light id (e.g. a light re-added in the Govee app while a phone keeps the old pairing) fails only that light. `/batch` and `/status` no longer answer 404 for the whole action. The EliteDesk bridge does the same (bridge/govee-bridge.py), so the other lights stay on the fast home path.
