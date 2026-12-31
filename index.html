@@ -243,7 +243,8 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:650;font-size
 
   <div class="section-title"><h2>Scenes</h2><button type="button" onclick="openSheet('scenesSheet')">Edit</button></div>
   <button type="button" class="night" onclick="activateNightLight()" aria-label="Turn on the Night Light scene"><span class="moon">☾</span><span><strong class="round">Night Light</strong><span>Soft glow for the evening, one tap</span></span></button>
-  <div class="sunrise"><div>Turn off at sunrise<small id="sunriseStatus">Night Light lights go off 15 min after sunrise</small></div><label class="switch" aria-label="Turn Night Light off at sunrise"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"><i></i></label></div>
+  <div class="sunrise"><div>Night Light off at sunrise<small id="sunriseStatus">Night Light lights go off 15 min after sunrise</small></div><label class="switch" aria-label="Turn Night Light off at sunrise"><input type="checkbox" id="sunriseEnabled" onchange="setSunriseEnabled()"><i></i></label></div>
+  <div class="sunrise"><div>Kitchen off at sunrise<small id="kitchenOffStatus">Every morning, however they were turned on</small></div><label class="switch" aria-label="Turn the kitchen lights off at sunrise"><input type="checkbox" id="kitchenOffEnabled" onchange="setKitchenOff()"><i></i></label></div>
   <div class="sunrise sunset"><div>Turn on at sunset<small id="sunsetStatus">Picks a scene to turn on each evening</small></div><label class="switch" aria-label="Turn a scene on at sunset"><input type="checkbox" id="sunsetEnabled" onchange="saveSunset()"><i></i></label></div>
   <div class="sunset-opts" id="sunsetOpts"><label><span>Scene</span><select id="sunsetScene" onchange="saveSunset()"></select></label><label><span>When</span><select id="sunsetOffset" onchange="saveSunset()"><option value="-60">1 hr before sunset</option><option value="-30">30 min before</option><option value="-15">15 min before</option><option value="0" selected>At sunset</option><option value="15">15 min after</option><option value="30">30 min after</option></select></label></div>
   <div class="scene-grid" id="sceneTiles"></div>
@@ -996,7 +997,7 @@ async function cloudLogin(){
  try{const result=await cloudRequest('/auth/login','POST',{password:input.value},'');
  if(!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('Unexpected login response');
  localStorage.setItem(cloudSessionKey,result.token);input.value='';cloudUi(true);
- cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();loadSunsetStatus();
+ cloudNotice('Signed in. Custom scenes synchronize automatically.');sceneInit();loadSunriseStatus();loadKitchenOff();loadSunsetStatus();
  try{await autoLoadShared();await connect()}catch{} // connect() reports its own errors; login remains valid.
  }catch(e){cloudNotice('Login failed: '+e.message,true)}finally{button.disabled=false}
 }
@@ -1051,7 +1052,7 @@ cloudUi(Boolean(cloudToken()));
 if(cloudToken()){
   cloudRequest('/auth/session').then(()=>{
     cloudNotice('Signed in. Shared configuration is available.');
-    autoLoadShared().finally(connect);sceneInit();loadSunriseStatus();loadSunsetStatus();
+    autoLoadShared().finally(connect);sceneInit();loadSunriseStatus();loadKitchenOff();loadSunsetStatus();
   }).catch(e=>{
     if(/Unauthorized|HTTP 401/i.test(e.message)){
       localStorage.removeItem(cloudSessionKey);cloudUi(false);cloudNotice('Session expired. Please sign in again.',true);
@@ -1106,6 +1107,26 @@ async function saveSunset(){
  box.disabled=true;
  try{const x=await cloudRequest('/automation/sunset','PUT',{enabled:box.checked,offsetMinutes:offset,sceneName:name,commands:commands||[]});
   status.textContent=sunsetText({...x,sceneName:name});}
+ catch(e){status.textContent='Could not save: '+e.message;box.checked=!box.checked;}
+ finally{box.disabled=false}
+}
+// Kitchen off at sunrise (Worker v5.8+): lights 1-6, whatever turned them on.
+function kitchenOffText(x){
+ if(!x.enabled)return 'Off · turns all 6 off every morning';
+ const d=x.nextRun&&new Date(x.nextRun),t=d?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
+ return 'On'+(t?' · next '+(d.toDateString()===new Date().toDateString()?'today ':'tomorrow ')+t:'')+(x.lastResult&&x.lastResult.failed?' · last time '+x.lastResult.failed+' missed':'');
+}
+async function loadKitchenOff(){
+ const status=document.getElementById('kitchenOffStatus');
+ try{const x=await cloudRequest('/automation/kitchen-off');document.getElementById('kitchenOffEnabled').checked=x.enabled;status.textContent=kitchenOffText(x);}
+ catch(e){status.textContent=/Not found|404/.test(e.message)?'Needs the Worker update':cloudToken()?'Could not load: '+e.message:'Sign in to use this';}
+}
+async function setKitchenOff(){
+ const box=document.getElementById('kitchenOffEnabled'),status=document.getElementById('kitchenOffStatus');
+ const devices=[0,1,2,3,4,5].map(i=>pairings[i]);
+ if(box.checked&&(devices.length!==6||devices.some(d=>!d)||new Set(devices).size!==6)){box.checked=false;status.textContent='Check the 6 kitchen light pairings first';return}
+ box.disabled=true;
+ try{const x=await cloudRequest('/automation/kitchen-off','PUT',{enabled:box.checked,devices:devices.filter(Boolean)});status.textContent=kitchenOffText(x);}
  catch(e){status.textContent='Could not save: '+e.message;box.checked=!box.checked;}
  finally{box.disabled=false}
 }

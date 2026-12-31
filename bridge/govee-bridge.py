@@ -302,18 +302,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == '/batch':
             items = (b or {}).get('commands') if isinstance(b, dict) else None
             if (not isinstance(items, list) or not 1 <= len(items) <= 12
-                    or any(not isinstance(c, dict) or c.get('device') not in BR.devices
+                    or any(not isinstance(c, dict) or not isinstance(c.get('device'), str)
                            or not isinstance(c.get('steps'), list) or not 1 <= len(c['steps']) <= 4
                            or not all(valid_step(s) for s in c['steps']) for c in items)
                     or len({c['device'] for c in items}) != len(items)):
-                return self._send(400, {'error': 'Invalid or unknown batch'})
-            res = BR.batch(items)
+                return self._send(400, {'error': 'Invalid batch'})
+            # An unknown light (re-added in the Govee app) fails only itself; the Worker sends it over the cloud.
+            known = [c for c in items if c['device'] in BR.devices]
+            res = BR.batch(known) if known else {}
+            for c in items:
+                if c['device'] not in BR.devices:
+                    res[c['device']] = {'ok': False, 'steps': 0, 'acked': False, 'error': 'Unknown fixture', 'ms': 0}
             return self._send(200, {'ok': all(r['ok'] for r in res.values()), 'results': res, 'via': 'app-channel'})
         if self.path == '/status':
             ids = (b or {}).get('devices') if isinstance(b, dict) else None
-            if not isinstance(ids, list) or not 1 <= len(ids) <= 12 or any(i not in BR.devices for i in ids):
-                return self._send(400, {'error': 'Provide 1-12 known device IDs'})
-            return self._send(200, {'states': BR.status(list(dict.fromkeys(ids))), 'via': 'app-channel'})
+            if not isinstance(ids, list) or not 1 <= len(ids) <= 12 or any(not isinstance(i, str) for i in ids):
+                return self._send(400, {'error': 'Provide 1-12 device IDs'})
+            ids = list(dict.fromkeys(ids))
+            known = [i for i in ids if i in BR.devices]
+            states = BR.status(known) if known else {}
+            for i in ids:
+                states.setdefault(i, {'online': None, 'power': None, 'brightness': None})
+            return self._send(200, {'states': states, 'via': 'app-channel'})
         self._send(404, {'error': 'Not found'})
 
 
